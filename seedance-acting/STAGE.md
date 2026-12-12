@@ -2,6 +2,6 @@
 
 先完整读取 [阶段交接合同](references/stage-contract.md)，按其输入、权限和输出执行。以[维护规则](../direct-core/Acting与表演规范.md)为准。需要复核原始方法或案例时查阅下列来源。
 
-先试排没有对白的版本，再把原话放回正在发生的事。找对手真正能看见或听见的刺激，落实说话人、听者及无台词角色的行动、接续和由此产生的语气。无法拍到的部分交导演协调。参见[门口的表演设计](../examples/E02-01/acting-plan.md)。
+先试排没有对白的版本，再把原话放回正在发生的事。找对手真正能看见或听见的刺激，落实说话人、听者及无台词角色的行动、接续和由此产生的语气。无法拍到的部分交导演协调。关键对白按原句 ID 核对反应先后及各人当时的理解，可参照[试工戏的九问](../examples/E03/plan.md)。参见[门口的表演设计](../examples/E02-01/acting-plan.md)。
 
 - [references/acting-skill.source.md](references/acting-skill.source.md)

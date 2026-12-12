@@ -1,0 +1,144 @@
+"""Locate gaps in the written speech track of explicitly ordered, untrimmed clips."""
+import argparse
+import hashlib
+import json
+import re
+from decimal import Decimal
+from pathlib import Path
+
+from direct_dialogue import NATURAL, SHOT, TIME_WINDOW, align_split_dialogue, dialogue_records, sections_of
+
+
+def episode_id_for_clip(clip_id):
+    """Use the episode prefix shared by registered Clip identifiers."""
+    match = re.fullmatch(r"(.+)-\d+", str(clip_id))
+    return match.group(1) if match else str(clip_id)
+
+
+def read_plan(manifest, data):
+    """An episode_beats source is optional. Never infer edit order from filenames."""
+    refs = [r for r in data.get("source_files", []) if r.get("kind") == "episode_beats"]
+    if not refs:
+        return None
+    if len(refs) != 1 or "line_range" in refs[0]:
+        raise ValueError("episode_beats_requires_one_complete_source")
+    ref = refs[0]
+    raw = (manifest.parent / ref["path"]).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != ref.get("sha256"):
+        raise ValueError("episode_beats_hash_changed")
+    plan = json.loads(raw.decode("utf-8-sig"))
+    if (not isinstance(plan, dict) or not isinstance(plan.get("clips"), list)
+            or plan.get("scope") not in ("episode", "excerpt")
+            or plan.get("edit") not in ("whole_clips", "edited")
+            or plan.get("ending") not in ("serial", "closed", "unknown")
+            or plan.get("episode_id") != episode_id_for_clip(data["clip_id"])):
+        raise ValueError("invalid_episode_beats_header")
+    order = []
+    for row in plan["clips"]:
+        if (not isinstance(row, dict) or not all(isinstance(row.get(k), str) and row[k].strip()
+                for k in ("clip_id", "function", "audience_change"))
+                or episode_id_for_clip(row["clip_id"]) != plan["episode_id"]):
+            raise ValueError("invalid_episode_beat")
+        order.append(row["clip_id"])
+    if len(order) != len(set(order)) or data["clip_id"] not in order:
+        raise ValueError("episode_beats_duplicate_or_missing_clip")
+    return {**plan, "sha256": ref["sha256"], "order": order}
+
+
+def _speech(text, data):
+    """Require explicit speech rows. A shot or action window cannot time a voice."""
+    timelines = [body for name, body in sections_of(text) if name == "动作与对白时间轴"]
+    if len(timelines) != 1 or not timelines[0].strip() or not isinstance(data.get("dialogue"), list):
+        return None
+    rows = []
+    for line in timelines[0].splitlines():
+        match = NATURAL.search(line)
+        if match:
+            prefix = line[:match.start()]
+            times = list(TIME_WINDOW.finditer(prefix))
+            if len(times) != 1 or SHOT.match(prefix) or TIME_WINDOW.sub("", prefix).strip(" ，,"):
+                return None
+            rows.append(tuple(Decimal(t) for t in times[0].groups()))
+    actual = dialogue_records(text)
+    if len(rows) != len(actual):
+        return None
+    aligned = align_split_dialogue(data["dialogue"], actual)
+    if len(aligned) != len(data["dialogue"]):
+        return None
+    for lock, said in zip(data["dialogue"], aligned):
+        if any(said.get(key) != lock[key] for key in ("speaker", "text")):
+            return None
+        start, end = said["time"]
+        lo, hi = lock["time"]
+        if not lo <= start < end <= hi or (lock.get("time_mode") == "exact" and [start, end] != [lo, hi]):
+            return None
+    return rows
+
+
+def episode_report(bundles, *, excluded=False):
+    """Produce navigation evidence only. No quality verdict or inferred audience response."""
+    plans = [read_plan(b["manifest_path"], b["manifest"]) for b in bundles]
+    report = {"status": "OPEN", "basis": "written_speech_only", "review_threshold_s": 10}
+    if not any(plans):
+        return dict(report, reason="playback_order_not_bound")
+    if None in plans or len({p["sha256"] for p in plans}) != 1:
+        return dict(report, reason="inconsistent_episode_beats")
+    plan = plans[0]
+    report.update(plan_sha256=plan["sha256"], scope=plan["scope"], ending=plan["ending"], order=plan["order"])
+    by_id = {b["clip_id"]: b for b in bundles}
+    if excluded or len(by_id) != len(bundles) or set(by_id) != set(plan["order"]):
+        return dict(report, reason="incomplete_or_ambiguous_selection")
+    if plan["edit"] != "whole_clips":
+        return dict(report, reason="edited_timeline_requires_review")
+
+    spans, speech = [], []
+    offset = Decimal(0)
+    for clip in plan["order"]:
+        bundle = by_id[clip]
+        data = bundle["manifest"]
+        raw = bundle["final_path"].read_bytes()
+        sha = hashlib.sha256(raw).hexdigest()
+        if sha != bundle["candidate_sha256"]:
+            raise ValueError("frozen_candidate_changed: " + clip)
+        duration = Decimal(str(data["duration_s"]))
+        rows = _speech(raw.decode("utf-8-sig"), data)
+        if (not duration.is_finite() or duration <= 0 or rows is None
+                or any(not 0 <= a < b <= duration for a, b in rows)):
+            return dict(report, reason="unresolved_speech_timing", clip_id=clip)
+        speech.extend((offset + a, offset + b) for a, b in rows)
+        spans.append((clip, offset, offset + duration, bundle["revision"], sha))
+        offset += duration
+
+    # Union simultaneous/overlapping dialogue, OS, VO and split fragments.
+    gaps = []
+    cursor = Decimal(0)
+    for start, end in sorted(speech) + [(offset, offset)]:
+        if start > cursor:
+            gaps.append({"time_s": [float(cursor), float(start)], "duration_s": float(start - cursor),
+                         "review_10s": start - cursor >= 10,
+                         "clips": [clip for clip, a, b, _, _ in spans if a < start and b > cursor]})
+        cursor = max(cursor, end)
+    return dict(report, status="LOCATED", duration_s=float(offset), gaps=gaps,
+                clips=[dict(clip_id=clip, time_s=[float(a), float(b)], revision=rev, candidate_sha256=sha)
+                       for clip, a, b, rev, sha in spans])
+
+
+def main():
+    import direct_pipeline as direct
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifests", nargs="+", type=Path)
+    args = parser.parse_args()
+    bundles = []
+    for path in args.manifests:
+        checked = direct.check(path)
+        if checked["errors"]:
+            parser.error(f"{path}: {checked['errors']}")
+        data = direct.load(path)
+        bundles.append(dict(clip_id=data["clip_id"], revision=checked["revision"], manifest=data,
+                            manifest_path=path, final_path=direct.resolve(path.parent, data["final"]),
+                            candidate_sha256=checked["bindings"]["final"]))
+    print(json.dumps(episode_report(bundles), ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

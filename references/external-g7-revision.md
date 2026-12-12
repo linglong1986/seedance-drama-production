@@ -10,6 +10,8 @@
 
 涉及手机画面合成时，修订执行词只写底片。后期制作说明单独注明 Clip/revision，通过既有 `--evidence` 随包保存，候选目录只放生成稿。复核说明中的素材绑定与原时窗。
 
+原包附有 `episode_rhythm.json` 时先对照候选哈希。修订后的剪点、声桥和无词段按新版本复查。需要重新定位时按[播序说明](../seedance-g7-reviewer/references/review-pack-export.md)生成新报告并用 `--evidence` 附上。定向复审只覆盖问题和实际关联范围。
+
 ## 集中准备与定位
 
 收到原外审包和报告时，先给每个相关 Clip 生成任务单。核验程序需要 Python 3.11+ 和 `requirements.txt` 中的依赖。程序只做结构、身份和证据引用检查，不执行专业审查，不回写注册库。

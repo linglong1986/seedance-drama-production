@@ -10,9 +10,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 from direct_dialogue import HEADINGS, QUOTE, align_split_dialogue, dialogue_records, dialogue_diagnostics, sections_of, shots_of
 from direct_performance import design_notice, performance_diagnostics
+from episode_rhythm import episode_id_for_clip, read_plan
 
-VERSION = "v9.7-DIRECT"
-SUPPORTED_MANIFEST_VERSIONS = (VERSION, "v9.6-DIRECT", "v9.5.3-DIRECT")
+VERSION = "v9.8-DIRECT"
+SUPPORTED_MANIFEST_VERSIONS = (VERSION, "v9.7-DIRECT", "v9.6-DIRECT", "v9.5.3-DIRECT")
 
 
 def dialogue_time_is_inside_window(utterance, allowed_window):
@@ -115,6 +116,10 @@ def check(manifest):
             bindings[str(path)] = actual
             if actual != item["sha256"]:
                 errors.append({"code": "source_or_protection_hash_changed", "path": str(path)})
+        plan = read_plan(manifest, data)
+        if plan:
+            result["episode_beats"] = {"sha256": plan["sha256"], "scope": plan["scope"],
+                                       "position": plan["order"].index(data["clip_id"]) + 1}
         for lock in data.get("text_locks", []):
             if text.count(lock["text"]) != lock.get("count", 1):
                 errors.append({"code": "locked_fact_text_changed", "id": lock["id"]})
@@ -347,12 +352,6 @@ def get_task(db, clip, revision):
     return task
 
 
-def episode_id_for_clip(clip_id):
-    """Use the episode prefix shared by registered Clip identifiers."""
-    match = re.fullmatch(r"(.+)-\d+", str(clip_id))
-    return match.group(1) if match else str(clip_id)
-
-
 def receipt_context(path, expected_role):
     """Validate the archived fresh-process invocation and observed CLI thread event."""
     receipt = load(Path(path))
@@ -386,6 +385,7 @@ def dispatch(args):
                 rev = data.get("revision", "legacy")
                 if data.get("version") not in SUPPORTED_MANIFEST_VERSIONS or not isinstance(rev, str) or not rev.strip():
                     raise ValueError("version_or_revision_invalid")
+                read_plan(path, data)
                 if notice := design_notice(data):
                     notices.append(notice)
                 existing = db.execute("SELECT * FROM direct_tasks WHERE clip=? AND revision=?", (data["clip_id"], rev)).fetchone()

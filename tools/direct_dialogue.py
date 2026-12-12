@@ -106,7 +106,12 @@ def dialogue_records(text):
             records.append(record)
             # Extra quoted/braced utterances on the same line still need review.
             first_end = natural.start('text') + (quoted.end() if quoted else len(natural['text']))
-            matches = [m for m in matches if m.start() < natural.start('text') or m.start() >= first_end]
+            # A word quoted for emphasis inside the delivery cue is not spoken twice.
+            # Only exempt a literal excerpt of the actual utterance inside the cue.
+            left, right = natural.span('delivery')
+            matches = [m for m in matches
+                       if (m.start() < natural.start('text') or m.start() >= first_end)
+                       and not (left <= m.start() and m.end() <= right and m[1] and m[1] in raw)]
         for match in matches:
             raw = match.group(1) if match.group(1) is not None else match.group(2)
             record = {'text': raw, 'speaker': None}

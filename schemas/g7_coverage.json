@@ -33,7 +33,7 @@
     {
       "id": "G7-01",
       "name": "Director",
-      "scope": "Narrative purpose, dramatic beats, shot motivation, information transfer, editing logic, and entry/exit states.",
+      "scope": "Narrative purpose, opening and payoff within known scope, audience knowledge, reveal timing, editing logic, motivation, and entry/exit states.",
       "rule_ids": [
         "director-core",
         "project-contract-core"
@@ -51,7 +51,7 @@
     {
       "id": "G7-03",
       "name": "Acting",
-      "scope": "Objective, obstacle, tactic, stimulus, ongoing physical tasks of speaker and listener, observable reaction, motivated stillness, and action change.",
+      "scope": "Objective, obstacle, tactic, stimulus, ongoing physical tasks and contrasting interpretations of speaker and listener, observable reaction, motivated stillness, and action change.",
       "rule_ids": [
         "acting-core",
         "director-core"
@@ -60,7 +60,7 @@
     {
       "id": "G7-04",
       "name": "Location Designer",
-      "scope": "Spatial topology, blocking, occlusion, eyelines, entrances, exits, movement paths, and camera access.",
+      "scope": "Location map or bound layout, spatial topology, blocking, occlusion, eyelines, entrances, exits, movement paths, and camera access.",
       "rule_ids": [
         "location-designer-core",
         "director-core",
@@ -116,7 +116,7 @@
     {
       "id": "G7-10",
       "name": "Physics & Timing",
-      "scope": "Action causality, path, contact, force, state outcome, dialogue and action duration, feasible overlap, and timing across cuts.",
+      "scope": "Action causality, path, contact, force, state outcome, dialogue and action duration, feasible overlap, support and momentum, nonverbal intervals and timing across cuts.",
       "rule_ids": [
         "director-core",
         "acting-core",

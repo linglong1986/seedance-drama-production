@@ -1,3 +1,9 @@
+# v9.8 DIRECT 短剧导演与整集复核
+
+详见[来源逐项对照和取舍](references/DIRECTION_AUDIT.md)。本轮将开场、反应对照、揭示时点、结尾兑现、关键对白九问和无词段复核写回当前制作流程。明确在导演分镜前先做文字场景图。新增[两段竖屏练习](examples/E03/plan.md)与[时间轴检查说明](seedance-g7-reviewer/references/review-pack-export.md)。
+
+更新规则绑定至 `G7-RULE-BINDINGS-1.14`。六份维护正文中的导演、表演、编译、项目合同与空间设计更新版本和 SHA256。沿用原有十五栏、十二个 G7 域和响应结构，继续识别旧版清单。冻结作品按旧安装和旧包复现。下列版本记录对应当时的规则和测试数量。
+
 # v9.7 DIRECT 对白场与表演修订
 
 以 [v9.6 稿](https://github.com/linglong1986/seedance-drama-production/commit/c6a005066302f957423a21b06bf0b78f5b50c558)为基线，对照[火山引擎官方指南](https://docs.volcengine.com/docs/zh/ark/seedance-2-5-prompt-guide.md)。[核读记录](seedance-prompt-compiler/references/official-guide-audit.md)区分官方建议、项目导演方法与交付合同。

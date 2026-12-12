@@ -1,0 +1,18 @@
+{
+  "episode_id": "E03",
+  "scope": "episode",
+  "edit": "whole_clips",
+  "ending": "closed",
+  "clips": [
+    {
+      "clip_id": "E03-01",
+      "function": "建立误读",
+      "audience_change": "姚宁把围裙推回去，观众可能和她一样以为试工没有通过。"
+    },
+    {
+      "clip_id": "E03-02",
+      "function": "揭示并兑现",
+      "audience_change": "围裙原路回来，钥匙落台。罗姨的交代确认姚宁被留下。"
+    }
+  ]
+}

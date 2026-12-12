@@ -90,7 +90,8 @@ def assemble_revision(args):
         include(evidence, "修订资料/证据/" + evidence.name, "evidence", evidence.stem)
     current, unchanged = [], []
     manual = [f"# {episode} {args.revision}", "G7=NOT_RUN", f"review_scope={scope}",
-              "原报告、逐条处置、差异和补充证据见清单。外部实证缺失的门禁保持 OPEN。"]
+              "原报告、逐条处置、差异和补充证据见清单。外部实证缺失的门禁保持 OPEN。",
+              "旧包 episode_rhythm.json 仅对应原版。按本轮范围、播序与新稿复核受影响的节奏、反应与无词段。"]
     if scope == "SCOPED_G7":
         manual.append("按 schemas/g7_scoped_response.schema.json 回填。仅复审索引 issue_ids 及关联影响。完整 Clip 供定位。跨 Clip 接缝见补充证据。")
     else:

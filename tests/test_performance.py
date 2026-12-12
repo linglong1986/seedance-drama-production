@@ -50,8 +50,8 @@ class PerformanceTests(unittest.TestCase):
             self.assertEqual(codes.count("external_gate_open"), 8)
             self.assertNotIn(ACTION, codes)
             self.assertNotIn(DELIVERY, codes)
-        self.assertEqual(self.data["version"], direct.VERSION)
-        for version in ("v9.6-DIRECT", "v9.7-DIRECT"):
+        self.assertIn(self.data["version"], direct.SUPPORTED_MANIFEST_VERSIONS)
+        for version in ("v9.6-DIRECT", "v9.7-DIRECT", direct.VERSION):
             with self.assertRaisesRegex(ValueError, "core_rule_requires_full_text"):
                 runtime.rule_plan(dict(version=version, rule_refs=[dict(id="acting-core", line_range=[1, 1])]))
         self.assertIn("v9.5.3-DIRECT", direct.SUPPORTED_MANIFEST_VERSIONS)
