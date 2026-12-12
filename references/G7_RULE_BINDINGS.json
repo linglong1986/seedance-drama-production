@@ -1,5 +1,5 @@
 {
-  "manifest_version": "G7-RULE-BINDINGS-1.12",
+  "manifest_version": "G7-RULE-BINDINGS-1.13",
   "coverage_version": "G7-COVERAGE-1.3",
   "required_rule_ids": [
     "director-core",
@@ -12,23 +12,23 @@
   "rules": [
     {
       "id": "director-core",
-      "version": "v9.6-DIRECT-2",
+      "version": "v9.7-DIRECT",
       "path": "direct-core/导演分镜与摄影核心规范.md",
-      "sha256": "b8e774b698d8e31bd148d22caf7eb88166dd2dde978e2a664f930ec4decc7e06",
+      "sha256": "54438a0d8f4d6a713f7693428b1bb1bd1badc2287929fdfd843c994ab33a9a18",
       "scope": "Director, cinematography, shot motivation, editing logic, and shot continuity"
     },
     {
       "id": "acting-core",
-      "version": "v9.6-DIRECT-2",
+      "version": "v9.7-DIRECT",
       "path": "direct-core/Acting与表演规范.md",
-      "sha256": "d8c3b3651093dd8559511cf31ebd17517e2b7bff04d5db04ee3c60d888230581",
+      "sha256": "0e03f4a1bb11d48bd4691904afe6d6df344b00f372eb2f9850be22787919bee4",
       "scope": "Acting objectives, obstacles, tactics, stimuli, observable reactions, and action changes"
     },
     {
       "id": "seedance-unified",
-      "version": "v9.6-DIRECT-2",
+      "version": "v9.7-DIRECT",
       "path": "direct-core/Seedance统一执行规范.md",
-      "sha256": "13974dc53547c4d68cb11969228d548b921e64a01719e45e73a3c40917873db2",
+      "sha256": "ac459ceca6c29ab08c8ea3744c196be52ef503152a38e7f35625a4e9d7c03109",
       "scope": "Prompt Writer plus maintained official sd25-pe 0.1.1 integration"
     },
     {
@@ -40,9 +40,9 @@
     },
     {
       "id": "project-contract-core",
-      "version": "v9.6-DIRECT-2",
+      "version": "v9.7-DIRECT",
       "path": "direct-core/项目锁稿与批量质量合同.md",
-      "sha256": "c6ee2ac4334ca6701d67f3ceee2c159de8542bbdf36d4cd12a7e6e219fae5aa6",
+      "sha256": "996551d4fa8b1e1b6e888726d76438ceac0b32018d4c9f1da9e15e17c12ca44f",
       "scope": "Locked facts, 15-column contract, version binding, workflow, and external gates"
     },
     {
@@ -61,11 +61,11 @@
     "maintained_rule_id": "seedance-unified",
     "source_manifest": "references/v9.5.3_依赖与版本.json",
     "web_increment": {
-      "url": "https://docs.volcengine.com/docs/ark/seedance-2-5-prompt-guide",
-      "read_date": "2026-12-09",
+      "url": "https://docs.volcengine.com/docs/zh/ark/seedance-2-5-prompt-guide.md",
+      "read_date": "2026-12-12",
       "audit_path": "seedance-prompt-compiler/references/official-guide-audit.md",
-      "audit_sha256": "56bd649909f404840dc27f53ba05ccd262c64dc19af5e3b3708c146ee0b85108",
-      "snapshot_sha256": "d1af36ecd79a5b6cf9e14b47c8ba0b8a56822d68ebc4a340b7abf961e9107006",
+      "audit_sha256": "33b0af55de3d2de877605cd9f0b23061ab732361e5bda4147bcb603e60524471",
+      "snapshot_sha256": "52afdf974d86369005dced78ad3e101013b15ce57212679629c0d612d9105d1f",
       "maintained_rule_id": "seedance-unified"
     }
   }

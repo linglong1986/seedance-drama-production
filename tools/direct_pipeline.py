@@ -9,9 +9,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 from direct_dialogue import HEADINGS, QUOTE, align_split_dialogue, dialogue_records, dialogue_diagnostics, sections_of, shots_of
+from direct_performance import design_notice, performance_diagnostics
 
-VERSION = "v9.6-DIRECT"
-SUPPORTED_MANIFEST_VERSIONS = (VERSION, "v9.5.3-DIRECT")
+VERSION = "v9.7-DIRECT"
+SUPPORTED_MANIFEST_VERSIONS = (VERSION, "v9.6-DIRECT", "v9.5.3-DIRECT")
 
 
 def dialogue_time_is_inside_window(utterance, allowed_window):
@@ -136,6 +137,9 @@ def check(manifest):
                if title != "动作与对白时间轴" for match in QUOTE.finditer(body)):
             review.append({"code": "quoted_dialogue_outside_timeline_requires_review"})
         review.extend(dialogue_diagnostics(text))
+        review.extend(performance_diagnostics(text))
+        if notice := design_notice(data):
+            review.append(notice)
         if len(actual_dialogue) != len(data["dialogue"]):
             errors.append({"code": "dialogue_count_changed"})
         ids = [item["id"] for item in data["dialogue"]]
@@ -237,7 +241,7 @@ def check(manifest):
             for video in data.get("reference_videos", []):
                 if video.get("burned_subtitles") != "ABSENT_VERIFIED":
                     review.append({"code": "reference_video_subtitle_precheck_open"})
-        review.append({"code": "independent_g7_required", "scope": "剧情、导演/摄影/表演、空间、首末态、直接接缝、素材语义及声音"})
+        review.append({"code": "independent_g7_required", "scope": "剧情、导演/摄影、人物行动与对手反馈、空间、首末态、直接接缝、素材语义、语气及声音"})
         result["deterministic_pass"] = not errors
         result["decision"] = "FAIL" if errors else "REVIEW_REQUIRED"
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
@@ -376,11 +380,14 @@ def dispatch(args):
     with closing(connect(args.registry)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         if args.action == "register":
+            notices = []
             for path in args.manifests:
                 data = load(path)
                 rev = data.get("revision", "legacy")
                 if data.get("version") not in SUPPORTED_MANIFEST_VERSIONS or not isinstance(rev, str) or not rev.strip():
                     raise ValueError("version_or_revision_invalid")
+                if notice := design_notice(data):
+                    notices.append(notice)
                 existing = db.execute("SELECT * FROM direct_tasks WHERE clip=? AND revision=?", (data["clip_id"], rev)).fetchone()
                 if existing and (existing["source_hash"] != digest(path) or existing["manifest"] != str(path.resolve())):
                     raise ValueError("registered_input_changed")
@@ -409,6 +416,8 @@ def dispatch(args):
                                (episode_id, json.dumps(tasks)))
             result = {"registered": len(args.manifests),
                       "episode_registration_complete": completed_episodes}
+            if notices:
+                result["review_required"] = notices
         elif args.action == "claim":
             if not args.context.strip() or args.parallel < 1:
                 raise ValueError("invalid_context_or_parallel_limit")

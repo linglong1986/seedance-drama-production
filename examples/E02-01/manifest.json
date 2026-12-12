@@ -1,0 +1,94 @@
+{
+  "version": "v9.7-DIRECT",
+  "clip_id": "E02-01",
+  "revision": "R1",
+  "final": "../../seedance-prompt-compiler/references/template-v9.7.txt",
+  "duration_s": 8,
+  "source_files": [
+    {
+      "path": "locked.md",
+      "kind": "locked_script",
+      "sha256": "4b185628fc2bdc90d604ba4d911c458989549492f83dc5af95dd11fbe24da9f5"
+    },
+    {
+      "path": "acting-plan.md",
+      "kind": "acting_plan",
+      "sha256": "d3e8478e6d18f303df9924102ad7d6be04546f4b5107abb87d6db589f6540ff5"
+    }
+  ],
+  "dialogue": [
+    {
+      "id": "D01",
+      "speaker": "周远",
+      "text": "你真的要走？",
+      "voice_ref": "温润的青年男声，普通话",
+      "screen_position": "画内",
+      "time": [
+        2,
+        4
+      ],
+      "time_mode": "exact"
+    },
+    {
+      "id": "D02",
+      "speaker": "林夏",
+      "text": "不然呢？",
+      "voice_ref": "清亮的青年女声，普通话",
+      "screen_position": "画内",
+      "time": [
+        5,
+        6
+      ],
+      "time_mode": "exact"
+    }
+  ],
+  "shots": [
+    {
+      "id": "shot-01",
+      "time": [
+        0,
+        8
+      ]
+    }
+  ],
+  "assets": [],
+  "subtitle_policy": "NONE",
+  "continuity": {
+    "in": "林夏在左，右手握住箱杆。周远侧身站在右侧敞开的门口，脚还在路中。",
+    "out": "林夏前脚刚过门槛，箱轮仍在室内，周远已退到后墙边。"
+  },
+  "external_gates": [
+    {
+      "id": "actual_image_binding",
+      "status": "OPEN"
+    },
+    {
+      "id": "generation_entry_compatibility",
+      "status": "OPEN"
+    },
+    {
+      "id": "generated_clip_review",
+      "status": "OPEN"
+    },
+    {
+      "id": "subtitles",
+      "status": "OPEN"
+    },
+    {
+      "id": "sound",
+      "status": "OPEN"
+    },
+    {
+      "id": "lip_sync",
+      "status": "OPEN"
+    },
+    {
+      "id": "frame_sync",
+      "status": "OPEN"
+    },
+    {
+      "id": "edit_and_cross_clip_acceptance",
+      "status": "OPEN"
+    }
+  ]
+}

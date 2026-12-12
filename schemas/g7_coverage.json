@@ -51,7 +51,7 @@
     {
       "id": "G7-03",
       "name": "Acting",
-      "scope": "Objective, obstacle, tactic, stimulus, observable reaction, and action change.",
+      "scope": "Objective, obstacle, tactic, stimulus, ongoing physical tasks of speaker and listener, observable reaction, motivated stillness, and action change.",
       "rule_ids": [
         "acting-core",
         "director-core"
@@ -70,7 +70,7 @@
     {
       "id": "G7-05",
       "name": "Prompt Writer",
-      "scope": "Executable instructions, 15-column responsibilities, information completeness, semantic fidelity, and ambiguity.",
+      "scope": "Executable instructions, 15-column responsibilities, information completeness, concise action with legible turning points, semantic fidelity, and ambiguity.",
       "rule_ids": [
         "seedance-unified",
         "project-contract-core"
@@ -96,7 +96,7 @@
     {
       "id": "G7-08",
       "name": "Dialogue & Sound",
-      "scope": "Locked dialogue, speaker, voice, inner voice, lip movement, sound continuity, and listener reaction. Per-character fixed voice identity, reference audio roles and segments, emotional delivery without identity changes, cross-clip voice consistency, voice swaps and language residue when translating.",
+      "scope": "Locked dialogue, speaker, voice, inner voice, lip movement, sound continuity, and listener reaction. Per-character fixed voice identity, reference audio roles and segments, situational delivery responding to action and partner cues without identity changes, cross-clip voice consistency, voice swaps and language residue when translating.",
       "rule_ids": [
         "seedance-unified",
         "acting-core",
@@ -116,7 +116,7 @@
     {
       "id": "G7-10",
       "name": "Physics & Timing",
-      "scope": "Action causality, path, contact, force, state outcome, dialogue and action duration, and feasible timing.",
+      "scope": "Action causality, path, contact, force, state outcome, dialogue and action duration, feasible overlap, and timing across cuts.",
       "rule_ids": [
         "director-core",
         "acting-core",

@@ -1,19 +1,22 @@
-# Seedance 2.5 Prompt Writer · DIRECT v9.6
+# Seedance 2.5 Prompt Writer · DIRECT v9.7
 
-每个 Clip 交付一个独立的十五栏执行块。[可执行示例](template-v9.6.txt)与[教学锁稿](../../examples/E01-01/locked.md)配套。示例画幅、姓名、机位和时长只属于示例。聊天可用代码块，文件及 `execution_prompt` 内不带围栏。后期说明、制作依据和待核项另列。
+每个 Clip 交付一个独立的十五栏执行块。[可执行示例](template-v9.7.txt)与[教学锁稿](../../examples/E02-01/locked.md)、[表演方案](../../examples/E02-01/acting-plan.md)配套。示例画幅、姓名、机位和时长只属于示例。聊天可用代码块，文件及 `execution_prompt` 内不带围栏。后期说明、制作依据和待核项另列。
 
 仅按已批准的导演和表演方案编译。发生冲突时，依[项目合同](../../direct-core/项目锁稿与批量质量合同.md)和[统一执行规范](../../direct-core/Seedance统一执行规范.md)处理。原始案例与专项技法按需查阅，不注入默认任务。
 
 ## CORE PRINCIPLE: WRITE THE VISIBLE
 
-The model reacts to what can be **seen and measured**, not to mood words.
-
-Translate every abstraction into something observable.
-- ❌ "tense scene" → ✅ "man freezes, slowly clenches his fist, light only from the side, half his face in shadow"
-- ❌ "cool cinematic shot of a car, epic, fast" → ✅ "low tracking shot alongside the car as it powers through a wet curve, headlights glowing, spray off the tyres, hard buffeting camera shake"
-- ❌ "make the movement more natural" → ✅ "the body undulates like a worm in the air with every wingbeat; right after surfacing it shakes its head like a dog shaking off water, the twist traveling down the neck as a spiral wave"
+Translate mood into an action the camera can follow and a delivery the audience can hear.
 
 Write in plain, clear, instruction-style language. Fewer precise words beat many vague ones.
+
+## 对白场的动作与声音
+
+先从整场找到双方都参与的事件。检查演员怎样靠已有的空间、工作或交接影响对手。选能改变关系的动作写进时间轴，保留自然的持续、惯性和有目的的静止。动作参考已经足够精确时只指定所取片段、对象和保留的维度，避免另写一套动作。
+
+门口这场戏，若只写“周远焦急地问，林夏冷淡地答”，观众看不出谁挡着谁。周远问话时，林夏还在拉箱往前走。她停步，周远才收轻尾音。林夏侧身要过，周远退开。这个因果来自同一件事。换成不能离座的戏，可以只看对方有没有接稳、自己敢不敢松手。不要移植门口的动作、语气或道具。
+
+给连续动作一个完整的时间段，发声另起一行，用实际起止表示并行。仅有整秒创作意向时，细节可按现场反馈安排。已有精确窗则保留原值。一次概括主动作，局部写决定结果的变化，少用成语与夸张表情。不要给人物排逐字、逐拍动作清单。参见[官方核读](official-guide-audit.md)。
 
 Trace the visible first frame, the subject’s line of sight and each light source. Use optical effects only where the design supports them. Check actual model capabilities at the selected generation endpoint.
 
@@ -24,7 +27,7 @@ Trace the visible first frame, the subject’s line of sight and each light sour
 3. **Bind the references.** Name the person, costume, prop, action or voice each supplied input controls. Preserve the actual tokens and binding order used by the submission tool.
 4. **Compile.** Apply the hash-bound sd25-pe integration in the unified rule. Carry the approved camera, light, shot order, performance and verbatim dialogue into the project's chosen template. Return one text prompt per clip.
 
-If the idea is ambiguous, close the gaps in conversation first — blocking, angle, light, timing, character behavior, what is in the first frame, how it ends. The model fills any gap on its own, usually not the way intended.
+Resolve uncertainties from the approved sources. Flag missing facts that affect feasibility or continuity, and continue with independent clips.
 
 ---
 
@@ -53,8 +56,8 @@ Use the following headings once each, in order. Each line describes its main res
 5. 【镜头组织】说明镜头数量、剪切逻辑和叙事任务。
 6. 【光学与景别】按镜号写取景边界、透视、主体落位及景深。
 7. 【摄影机】按镜号写位置、朝向、焦点和运动依据。固定镜头无需添加运动。
-8. 【动作与对白时间轴】逐镜、逐时段写触发、行为、发声与结果。动作和台词分行。
-9. 【角色表演任务】落实目标、阻碍、策略及听者可见反应，不能把台词再抄一遍。
+8. 【动作与对白时间轴】按镜号交代持续动作、触发和结果。发声与动作分行，可以同时发生。
+9. 【角色表演任务】写说话人和听者各自想改变什么、怎样影响对手。避免重复动作与台词。
 10. 【物理】只写影响动作成立的接触、支撑、惯性和状态。
 11. 【光线】说明已知光源及受光面，延续同场方向。
 12. 【声音】逐行写“姓名固定音色：原文”，另写声源、环境声、同步音效和跨切续声。
@@ -68,7 +71,7 @@ Do not add English headings, a style prefix, separate wardrobe or grading sectio
 
 Use the approved shot IDs, cut points and total duration. Start each shot with a line such as `镜01，0–5秒`. Keep windows contiguous from zero to the end. Untimed shot sequences are suitable for proposals until a timed DIRECT manifest is approved. Name the visible action, glance or sound motivating a hard cut, match cut, reverse or insert. Do not introduce unapproved cuts.
 
-For example, `1.5–2.3秒 陈雨台词（低声、画内）：「等一下。」`. Put delivery before the exact line. Use an allowed window only when no endpoints have been locked. Retain approved fractional values in the execution text and revision. Keep action timing independent. If a platform requires integral duration parameters, document the mapping separately. Verify the current endpoint and report incompatible locks. A prompt cannot guarantee frame accuracy.
+For example, `2–4秒 周远台词（画内，起声急，见林夏停步尾音放轻）：「你真的要走？」`. Put delivery before the exact line. Use an allowed window only when no endpoints have been locked. Retain approved fractional values in the execution text and revision. Keep action timing independent. If a platform requires integral duration parameters, document the mapping separately. Verify the current endpoint and report incompatible locks. A prompt cannot guarantee frame accuracy.
 
 ### Execution-readiness gate
 
@@ -84,7 +87,7 @@ If missing evidence changes blocking, contact, visibility, identity or continuit
 
 ### Performance, light, and sound pass
 
-Give each character's performance task a partner-directed objective and tactic, then name the cue they notice and the observable response that changes their behavior. Keep the task distinct from a duplicate action list. Translate internal states into reactions visible in the selected framing, such as gaze, breath, eyelid, brow, posture, or muscle tension, using only details that help the beat.
+Give each character's performance task a partner-directed objective and tactic, then name the cue they notice and the observable response that changes their behavior. Keep the task distinct from a duplicate action list. Check the whole body in context, including how each actor uses space, distance or ongoing work. For a held close-up, choose the smallest visible cue that serves the task.
 
 Design exposure and visible receiving surfaces from confirmed sources. Keep the same light direction and exposure logic across matching angles unless an established occlusion changes them. Do not add a source to solve visibility without support from the scene.
 
@@ -96,13 +99,13 @@ End with a concise positive-lock set for high-risk identity, geometry, hand/prop
 
 ## DIRECTING
 
-**Blocking.** State where each character stands, sits, moves; what their hands do; what sits between them. "She sits across from him at the diner booth, knees touching under the table" beats "they sit and talk."
+**Blocking.** Rehearse the physical task through the speech. Protect the approved distance, axis, object ownership and point of contact. A static camera can hold both actors moving in depth.
 
-**Pace.** Read the dramatic structure. Confession scene → air, held shots, beats of silence. Action → compression, short cuts. A reveal lands on one held close-up.
+**Pace.** Let the scene determine where speech overlaps action, where a silence changes the exchange and whether a cut is necessary.
 
-**Acting and micro-expressions.** Start with what changes for the character. Pick the reaction the approved framing can actually show. Close-up: she sees he is still waiting for an answer, holds his gaze for a beat, then looks down to gather her things. Wider shot: let the hand that was reaching for the door stop. A quiet listener may simply keep listening.
+**Acting.** Use the clearest cue visible in this frame. In a wide shot the listener can slow down, opening a gap between two walking partners. A close-up may hold on someone waiting to see if an offer will be accepted. Keep the intended task and response visible in each case.
 
-When goggles cover the eyes, use the visible mouth, jaw or turn of the head. Give that change time to register after its trigger. Describe a natural eye and a reflection from the scene's light when needed. The official guide discusses luminous pupils as a failure mode of exaggerated emotion wording. [Seedance 2.5 prompt guide](https://docs.volcengine.com/docs/ark/seedance-2-5-prompt-guide?lang=zh)
+When goggles cover the eyes, use the visible mouth, jaw or turn of the head. Give that change time to register after its trigger. Describe a natural eye and a reflection from the scene's light when needed. The official guide discusses luminous pupils as a failure mode of exaggerated emotion wording. [Seedance 2.5 prompt guide](https://docs.volcengine.com/docs/zh/ark/seedance-2-5-prompt-guide.md)
 
 **Continuity** (hold in mind, do not write as a block): state carried forward (wet/dry/bloodied), appearance not drifting, emotional carry from the previous scene, one time-of-day and weather unless the location changes.
 
@@ -171,6 +174,7 @@ Keep the approved camera side and operator axis. Light direction and movement fo
 
 - All fifteen headings in order, with the visible start state and the required end state?
 - Actual tags, ownership, slots and reference duties preserved, including off-screen and postproduction boundaries?
+- With the words hidden, can the viewer follow the physical task or the reason for stillness? Does each voice respond to the situation?
 - Each locked speech event present once with correct speaker, window and voice? Listener reactions visible in the approved framing?
 - Clear time coverage, physical cause, screen direction, stable perspective and justified FOV if present?
 - Approved look and subtitle policy retained? No unsupported settings or review notes inside the block?
@@ -178,5 +182,5 @@ Keep the approved camera side and operator axis. Light direction and movement fo
 ## FINAL RULES
 
 - **Prompt language:** follow the project or user language. Preserve the language and words of locked dialogue.
-- **Concision:** the API recommends up to 500 Chinese characters or 1,000 English words. Trim repeated style, appearance and constraint descriptions first. Retain bindings, causal action, dialogue, reactions and end state. [Official prompt guide](https://docs.volcengine.com/docs/ark/seedance-2-5-prompt-guide?lang=zh) · [Video task API](https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh)
+- **Concision:** the API recommends up to 500 Chinese characters or 1,000 English words. Trim repeated style, appearance and constraint descriptions first. Retain bindings, causal action, dialogue, reactions and end state. [Official prompt guide](https://docs.volcengine.com/docs/zh/ark/seedance-2-5-prompt-guide.md) · [Video task API](https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh)
 - **No director names, no signature-work references, no equipment names.**

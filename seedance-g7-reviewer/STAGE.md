@@ -8,6 +8,8 @@
 
 本技能只用于用户提供的 ChatGPT 外审输入包，永久采用外审方式。每集一个包，`g7_input_manual.txt` 按 Clip/revision 汇总该集全部冻结候选。对每个 Clip 执行一次只读审核，并按包内 `schemas/g7_episode_response.schema.json` 输出聚合 JSON，其中每个 `reviews[].response` 遵守 `schemas/g7_response.schema.json`。保持只读，不编译、不返修、不启动自动循环、不调用完整生产入口，不声称未实际验证的图片、回片或生成门禁已通过。对证据缺失、规则冲突和不适用项按合同登记状态。报告结束后停止。
 
+在适用范围内先遮住台词核查说话人和听者怎样行动或有意不动，再核查语气怎样回应现场。对照 G7-02、03、08、10 定位行动、可见性、声音与时间问题。无实际声画材料时，只评设计。
+
 音色、字幕和条件音频任务按绑定的 `seedance-unified` 核查，声音外部门禁所需证据以 `../schemas/g7_coverage.json` 为准。
 
 定向复审按包内入口的 `SCOPED_G7` 范围和 `schemas/g7_scoped_response.schema.json` 逐条回填；每个问题及受影响接缝保留证据，未决实证门禁继续登记。首审及 FULL_G7 使用整集全覆盖合同。

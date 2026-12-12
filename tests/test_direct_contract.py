@@ -117,7 +117,7 @@ class DirectContractTests(unittest.TestCase):
     def test_stage_links_and_current_guidance(self):
         paths = [ROOT / "SKILL.md", *ROOT.glob("seedance-*/STAGE.md"),
                  *ROOT.glob("seedance-*/references/stage-contract.md"),
-                 ROOT / "seedance-prompt-compiler/references/writer-v9.6.md"]
+                 ROOT / "seedance-prompt-compiler/references/writer-v9.7.md"]
         for path in paths:
             for target in re.findall(r"\]\(([^)]+)\)", path.read_text(encoding="utf-8")):
                 if "://" not in target:

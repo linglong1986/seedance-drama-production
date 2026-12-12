@@ -8,6 +8,7 @@ import zipfile
 from pathlib import Path
 
 from direct_dialogue import TIME_WINDOW, align_split_dialogue
+from direct_performance import performance_changes
 import g7_review_pack
 
 
@@ -246,7 +247,8 @@ def compare(before, after, *, allow_silent=False):
         new = revision[index] if index < len(revision) else None
         if not old or not new or any(old[k] != new[k] for k in ("speaker", "text", "time")):
             differences.append({"utterance": index + 1, "before": old, "after": new})
-    return {"original_count": len(baseline), "revised_count": count, "differences": differences}
+    return {"original_count": len(baseline), "revised_count": count, "differences": differences,
+            "performance_changes": performance_changes(before, after)}
 
 
 def issue_groups(index):

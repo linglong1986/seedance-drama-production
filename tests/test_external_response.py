@@ -109,11 +109,13 @@ class ExternalResponseTests(unittest.TestCase):
         candidate.write_bytes(original.replace(b"2.3", b"2.2"))
         with self.assertRaisesRegex(ValueError, "locked dialogue changed"):
             g7_assemble.assemble_revision(options)
-        candidate.write_bytes(original)
+        candidate.write_bytes(original.replace("低声、画内".encode(), "画内，短促起声".encode()))
         result = g7_assemble.assemble_revision(options)
         self.package = Path(result["zip"])
         with zipfile.ZipFile(self.package) as archive:
             entry = archive.read("00_审查入口.md").decode()
+            changes = json.loads(archive.read("修订资料/表演变化/E01-01.performance.json"))
+            self.assertEqual(set(changes), {"delivery"})
             self.assertIn("g7_scoped_response.schema.json", entry)
             self.assertNotIn("g7_episode_response.schema.json", entry)
             bound = json.loads(archive.read("00_集审查索引.json"))["clips"][0]

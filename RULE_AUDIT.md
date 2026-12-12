@@ -1,4 +1,22 @@
-# v9.6 DIRECT 规则审查与修订说明
+# v9.7 DIRECT 对白场与表演修订
+
+以 [v9.6 稿](https://github.com/linglong1986/seedance-drama-production/commit/c6a005066302f957423a21b06bf0b78f5b50c558)为基线，对照[火山引擎官方指南](https://docs.volcengine.com/docs/zh/ark/seedance-2-5-prompt-guide.md)。[核读记录](seedance-prompt-compiler/references/official-guide-audit.md)区分官方建议、项目导演方法与交付合同。
+
+| 容易漏掉的内容 | v9.7 的处理 | 如何复核 |
+| --- | --- | --- |
+| 首帧定好、机位固定后，人物也一直保持起始姿势 | 导演先排人物怎样利用空间推进同一件事，再决定怎样拍。表演计划说明何时继续、停住或改变做法。 | 去掉台词，能否从门口两人的进退看出挽留和拒绝。克制表演按动机及限制核实。 |
+| 设计要求详细拆解接触和受力，模型输入容易变成逐拍指令 | 详细设计留在有依据的上游。时间轴概括整段过程，关键转折才展开。精准动作参考明确借用对象和范围。 | 对读[设计](examples/E02-01/acting-plan.md)与[执行稿](seedance-prompt-compiler/references/template-v9.7.txt)，确认动作没有重复起步、漏掉结果或遮挡。 |
+| 台词分行容易被排成先做完、站定、再念词 | 同一动作可以覆盖多句。动作与发声各自标时，按现场反馈选择必要的语气变化。 | 看问话中谁一直在走，谁见到停步才收轻声音。复核时保护原字、音色和发声窗。 |
+| 单填 `design` 时创作缺少表演正文 | 登记和校验均提示核对。用 `source_files` 绑定正文，保留文件职责，创作及外审读取同一份依据。 | 在创作输入、`loaded_bindings.json` 和外审包核对 `acting_plan` 及 SHA256。 |
+| 原文、角色和时间没改，语气或动作却可能被删 | 时间轴缺少关联行时提示复核，修订另列 `performance_changes`，G7 按角色和具体刺激核读原稿与候选。 | [回归用例](tests/test_performance.py)覆盖删行动、只改语气、同窗拆句、静默、旧版和篡改绑定。 |
+
+绑定清单为 `G7-RULE-BINDINGS-1.13`，更新导演、表演、统一执行、项目合同四份正文。新清单用 `v9.7-DIRECT`，继续识别 v9.6 和 v9.5.3。原有冻结包保留同版依据。十二个 G7 域及响应结构保持兼容。
+
+本轮 49 项测试包括模拟创作返回和实际 ZIP 导出、回填、复审流程。文字检查没有给出表演质量分数。未调用 Seedance 生成视频，未完成独立 G7 审查，实际动作、语气、配音、口型和字幕仍需回片核验。
+
+---
+
+# v9.6 DIRECT 规则审查与修订说明（历史记录）
 
 审查覆盖技能入口、五个阶段、六份核心规则、编译样例、G7 合同与 JSON Schema，以及实际运行的检查、导出和返修代码。基线为 `seedance-drama-production.zip`，原包 SHA256 为 `0057e4220f9ed63054aea08ac4ced7862ef995592e413aa996b9e4480221b7de`。
 
@@ -11,7 +29,7 @@
 | 01 | 入口与绑定表要求六份规则，项目合同和根目录副本写五份 | [绑定清单](references/G7_RULE_BINDINGS.json)统一为六份，含空间设计。根目录旧合同改为链接。检查路径、版本、哈希及覆盖矩阵的规则集合。 |
 | 02 | 阶段说明要求默认通读上游全文，核心合同要求去重。部分交接文档仍在要求新建已有目录 | [入口](SKILL.md)按交付终点分流。绑定正文负责执行，原始方法按需追溯。空间图默认 LAYOUT_ONLY，制图另行触发。 |
 | 03 | 表演与空间规则可被理解成自行改变机位，导演合同要求批准 | 表演与空间阶段提交缺口或方案，导演协调可见性。缺少必要空间依据时停在受影响 Clip。模型块内不混入待核说明。 |
-| 04 | 编译指南允许删栏、增加英文栏目、把摄影机移至第三栏，程序要求固定十五栏 | [指南](seedance-prompt-compiler/references/writer-v9.6.md)与[可运行样例](seedance-prompt-compiler/references/template-v9.6.txt)按程序顺序组织。Shot IR 的分类只用于证据交接。 |
+| 04 | 编译指南允许删栏、增加英文栏目、把摄影机移至第三栏，程序要求固定十五栏 | [v9.6 指南](https://github.com/linglong1986/seedance-drama-production/blob/c6a005066302f957423a21b06bf0b78f5b50c558/seedance-prompt-compiler/references/writer-v9.6.md)与[可运行样例](seedance-prompt-compiler/references/template-v9.6.txt)按程序顺序组织。Shot IR 的分类只用于证据交接。 |
 | 05 | 原样例把竖幅写成项目通则，指南允许九个角度并要求填摄影数值 | 画幅、光源与机位服从当前项目。FOV 可省略，确需数值时仅 47° 或 29°。未提供 Shot IR 也检查三个摄影栏出现的明确数值，不据此推断实际镜头效果。 |
 | 06 | 导演允许窗内发声，Writer 要求整秒，返修要求逐句保留小数起止 | [合同](direct-core/项目锁稿与批量质量合同.md)区分 window 与 exact。镜头窗、动作窗、发声窗和生成入口参数分别处理。修订打包时比对标准时间轴，改词、换人或移动发声窗会中止。 |
 | 07 | 逐句在全文计数，导致两次合法的相同台词或动作行中出现的短词被判重 | [DIRECT 校验](tools/direct_pipeline.py)按发声事件、顺序和唯一 ID 比较。额外发声仍报错，其他栏目单纯引用同文时提示复核。 |
@@ -31,7 +49,7 @@ v9.4 工作流与旧版 Prompt Writer 的四处链接指向同一份未随原包
 
 - 继续接受 `v9.6-DIRECT` 和 `v9.5.3-DIRECT` 清单。规则绑定清单升级至 `G7-RULE-BINDINGS-1.12`。五份已修改正文更新版本和 SHA256，自然语言规范保持原绑定。v9.6 的六项核心规则读取全文，源材料仍可按行范围绑定。
 - 历史依赖快照和旧执行配置只用于追溯。已有冻结包或旧版工具哈希不能就地替换。旧安装应配合当时的绑定复现。旧意见索引请用新路径重建。
-- 原模板的三个完整案例仍在 [template-v1.2.txt](seedance-prompt-compiler/references/template-v1.2.txt)。现行模板使用独立的五秒示例，避免在每次编译时重复加载案例全文。
+- 原模板的三个完整案例仍在 [template-v1.2.txt](seedance-prompt-compiler/references/template-v1.2.txt)。v9.6 模板使用独立的五秒示例，避免在每次编译时重复加载案例全文。
 - 只有 `FULL_CROSS_CHECKED` 代表本轮按逐镜证据目录完成程序交叉校验。历史包和未附同版目录的复审包可能只验到结构与绑定。简化意见不会变成正式 G7 裁决。各状态的适用边界见[修订流程](references/external-g7-revision.md)。
 
 ## 验证记录

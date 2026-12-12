@@ -116,8 +116,14 @@ def assemble_revision(args):
             old = inherited_text(base, row)
             if "【动作与对白时间轴】" in old:
                 # A revision cannot silently change locked speech or drop the timeline.
-                if compare(old, candidate, allow_silent=True)["differences"]:
+                comparison = compare(old, candidate, allow_silent=True)
+                if comparison["differences"]:
                     raise ValueError(f"locked dialogue changed: {clip}")
+                if comparison["performance_changes"]:
+                    changes = stage / f"{clip}.performance.json"
+                    changes.write_text(json.dumps(comparison["performance_changes"], ensure_ascii=False, indent=2),
+                                       encoding="utf-8")
+                    include(changes, "修订资料/表演变化/" + changes.name, "diff", clip + " 表演相关文字变化，需复核")
             diff = stage / f"{clip}.diff"
             diff.write_text("\n".join(difflib.unified_diff(old.splitlines(), candidate.splitlines(),
                             fromfile=f"{clip}/{row['revision']}", tofile=f"{clip}/{args.revision}", lineterm="")), encoding="utf-8")

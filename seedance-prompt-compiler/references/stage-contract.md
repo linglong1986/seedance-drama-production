@@ -1,10 +1,10 @@
 # 编译阶段交接
 
-上游交付锁稿、Location Map、批准的 DirectorPlan、ActingPlan 和实际素材映射。有 Shot IR 时核对同版编译包。其 `coverage_manifest` 是证据分类，不能直接当作模型栏名。微表情与听者反应映射到「角色表演任务」及对应节拍，风格映射到「成像基调」，字幕策略和格式映射到「输出设置」。
+上游交付锁稿、Location Map、批准的 DirectorPlan、ActingPlan 和实际素材映射。有 Shot IR 时核对同版编译包。其 `coverage_manifest` 是证据分类，不能直接当作模型栏名。说话人和听者的策略写入「角色表演任务」，身体行动、触发与结果写进同一时间轴。语气写在原句前，与动作按各自的时间窗并行。风格映射到「成像基调」，字幕策略和格式映射到「输出设置」。
 
 ## 适用版本
 
-- 模型块使用[十五栏模板](template-v9.6.txt)和[项目合同](../../direct-core/项目锁稿与批量质量合同.md)。[编译指南](writer-v9.6.md)补充可见动作、素材、剪切和光学的表达方法。
+- 模型块使用[十五栏模板](template-v9.7.txt)和[项目合同](../../direct-core/项目锁稿与批量质量合同.md)。[编译指南](writer-v9.7.md)补充可见动作、素材、剪切和光学的表达方法。
 - 官方规则采用[维护版](../../direct-core/Seedance统一执行规范.md)绑定的 sd25-pe 0.1.1。网页增量按[核读记录](official-guide-audit.md)追溯。生成前核对当前入口，不自动替换已绑定版本。
 - [原始 Writer](seedance-prompt-writer.source.md)和[原模板及三个完整案例](template-v1.2.txt)为历史参考，保留原文。人物、动作、画幅、时长、镜头参数、素材、英文栏序和示例对白均不作为当前项目默认值。
 
@@ -18,7 +18,7 @@ Compiler 只负责：
 - 读取素材映射。
 - 有 Shot IR 时读取对应版本。
 - 应用 Prompt Writer。
-- 应用 v9.6 交付模板。
+- 应用 v9.7 交付模板。
 - 应用已批准的 sd25-pe。
 - 输出每个 Clip 的完整独立执行提示词。
 
