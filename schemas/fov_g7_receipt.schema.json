@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Detached FOV semantic review receipt",
+  "type": "object",
+  "required": ["decision", "reviewer_id", "packet_sha256", "shots"],
+  "properties": {
+    "decision": {"const": "PASS"},
+    "reviewer_id": {"type": "string", "minLength": 1},
+    "packet_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "shots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["shot_id", "design_sha256", "decision", "reviewer_id", "semantic_checks"],
+        "properties": {
+          "shot_id": {"type": "string", "minLength": 1},
+          "design_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "decision": {"const": "PASS"},
+          "reviewer_id": {"type": "string", "minLength": 1},
+          "semantic_checks": {
+            "type": "object",
+            "required": ["framing_adequacy", "camera_position_and_view", "subject_placement", "perspective", "focus_and_depth", "in_shot_stability", "fov_necessity_and_basis"],
+            "properties": {
+              "framing_adequacy": {"const": "PASS"},
+              "camera_position_and_view": {"const": "PASS"},
+              "subject_placement": {"const": "PASS"},
+              "perspective": {"const": "PASS"},
+              "focus_and_depth": {"const": "PASS"},
+              "in_shot_stability": {"const": "PASS"},
+              "fov_necessity_and_basis": {"const": "PASS"}
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

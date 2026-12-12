@@ -1,0 +1,77 @@
+{
+  "version": "v9.6-DIRECT",
+  "clip_id": "E01-01",
+  "revision": "R1",
+  "final": "../../seedance-prompt-compiler/references/template-v9.6.txt",
+  "duration_s": 5,
+  "source_files": [
+    {
+      "path": "locked.md",
+      "kind": "locked_script",
+      "sha256": "ff1effb8374e56c63cf15cb65170d1b25c4b435228e92d06939be9d6072b703c"
+    }
+  ],
+  "dialogue": [
+    {
+      "id": "D01",
+      "speaker": "陈雨",
+      "text": "等一下。",
+      "voice_ref": "清亮的青年女声，普通话",
+      "screen_position": "画内",
+      "time": [
+        1.5,
+        2.3
+      ],
+      "time_mode": "exact"
+    }
+  ],
+  "shots": [
+    {
+      "id": "shot-01",
+      "time": [
+        0,
+        5
+      ]
+    }
+  ],
+  "assets": [],
+  "subtitle_policy": "NONE",
+  "continuity": {
+    "in": "信封在柜台左端，林夏右手捏住短边。",
+    "out": "信封停在中线左侧，林夏仍捏住短边。"
+  },
+  "external_gates": [
+    {
+      "id": "actual_image_binding",
+      "status": "OPEN"
+    },
+    {
+      "id": "generation_entry_compatibility",
+      "status": "OPEN"
+    },
+    {
+      "id": "generated_clip_review",
+      "status": "OPEN"
+    },
+    {
+      "id": "subtitles",
+      "status": "OPEN"
+    },
+    {
+      "id": "sound",
+      "status": "OPEN"
+    },
+    {
+      "id": "lip_sync",
+      "status": "OPEN"
+    },
+    {
+      "id": "frame_sync",
+      "status": "OPEN"
+    },
+    {
+      "id": "edit_and_cross_clip_acceptance",
+      "status": "OPEN"
+    }
+  ]
+}

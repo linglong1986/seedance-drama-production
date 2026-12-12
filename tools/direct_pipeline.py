@@ -1,0 +1,528 @@
+"""DIRECT file checks and isolated task bookkeeping. Language work stays in Codex."""
+import argparse
+import hashlib
+import json
+import re
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+from direct_dialogue import HEADINGS, QUOTE, align_split_dialogue, dialogue_records, dialogue_diagnostics, sections_of, shots_of
+
+VERSION = "v9.6-DIRECT"
+SUPPORTED_MANIFEST_VERSIONS = (VERSION, "v9.5.3-DIRECT")
+
+
+def dialogue_time_is_inside_window(utterance, allowed_window):
+    """A locked dialogue interval is an allowed window containing its delivery."""
+    return (isinstance(utterance, list) and len(utterance) == 2
+            and isinstance(allowed_window, list) and len(allowed_window) == 2
+            and allowed_window[0] <= utterance[0] < utterance[1] <= allowed_window[1])
+
+
+def crosses_shot_cut(interval, shots):
+    """Return whether a dialogue interval occupies more than one shot."""
+    if not isinstance(interval, list) or len(interval) != 2:
+        return False
+    covered = [shot for shot in shots
+               if max(interval[0], shot["time"][0]) < min(interval[1], shot["time"][1])]
+    return len(covered) > 1
+
+
+def declares_crosscut_voice_bridge(text, speaker, dialogue_text):
+    """Require the same utterance and speaker to continue across an edit."""
+    lines = text.splitlines()
+    utterance_line = next((line for line in lines if dialogue_text in line), "")
+    sound_section = dict(sections_of(text)).get("声音", "")
+    relevant_lines = [utterance_line]
+    if sound_section:
+        relevant_lines.extend(sound_section.splitlines())
+    bridge_terms = (r"(?:跨切.{0,24}(?:续声|延续|持续|同场|保留)|"
+                    r"(?:原声|同一声源|同一声音).{0,16}跨切)")
+    return any(speaker in line and re.search(bridge_terms, line) for line in relevant_lines)
+
+
+def subtitle_policy_is_explicit(text):
+    """Recognize clear equivalent wording for a clean, text-free generated frame."""
+    normalized = re.sub(r"\s+", "", text)
+    no_overlays = re.search(
+        r"(?:全程|画面|成片)?(?:不显示|不生成|禁止|不出现|无)(?:任何)?"
+        r"[^。；;]{0,12}(?:叠字|文字叠加|叠加文字|额外文字)", normalized)
+    no_overlays = no_overlays or "仅用于执行词组织" in normalized or "不进入画面" in normalized
+    no_text = re.search(r"(?:全程|画面|成片)?(?:不显示|不生成|禁止|不出现|无)(?:任何)?文字", normalized)
+    no_subtitles = re.search(r"(?:全程|画面|成片)?(?:不显示|不生成|禁止|无)(?:任何)?(?:对白)?字幕", normalized)
+    no_subtitles = no_subtitles or no_text
+    no_name_straps = re.search(
+        r"(?:全程|画面|成片)?(?:不显示|不生成|禁止|不出现|无)(?:任何)?"
+        r"[^。；;]{0,12}(?:人名条|姓名条|人物字幕条)", normalized)
+    if not no_name_straps and (no_overlays or no_text):
+        no_name_straps = re.search(r"(?:或|和|及)(?:任何)?(?:人名条|姓名条|人物字幕条)", normalized)
+    contradictory_overlay = re.search(
+        r"(?:但|却|仍|同时)(?:生成|显示|出现).{0,8}(?:叠字|文字叠加|额外文字|字幕|人名条)", normalized)
+    return bool(no_subtitles and (no_overlays or no_text) and (no_name_straps or no_text)
+                and not contradictory_overlay)
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def resolve(base, value):
+    return (base / value).resolve()
+
+
+def write(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(path)
+
+
+def check(manifest):
+    """Return deterministic findings separately from source/semantic review."""
+    errors, review, bindings = [], [], {}
+    result = {"version": VERSION, "entrypoint": "DIRECT", "errors": errors, "review_required": review,
+              "bindings": bindings, "deterministic_pass": False, "production_release": False}
+    try:
+        data = load(manifest)
+        base = manifest.parent
+        for key in ("clip_id", "final", "duration_s", "source_files", "dialogue", "shots", "assets", "continuity", "external_gates"):
+            if key not in data:
+                raise ValueError("missing_field " + key)
+        if data.get("version") not in SUPPORTED_MANIFEST_VERSIONS:
+            raise ValueError("version_mismatch")
+        for key in ("source_files", "dialogue", "shots", "assets", "external_gates"):
+            if not isinstance(data[key], list):
+                raise ValueError("invalid_list " + key)
+        if not data["source_files"] or not data["shots"]:
+            raise ValueError("empty_source_or_shots")
+        from direct_runtime import rule_plan, rule_bindings, ruleset_digest
+        result["ruleset_sha256"] = ruleset_digest(rule_bindings(rule_plan(data)))
+        final = resolve(base, data["final"])
+        text = final.read_text(encoding="utf-8")
+        bindings.update({"manifest": digest(manifest), "final": digest(final)})
+        result["clip_id"] = data["clip_id"]
+        result["revision"] = data.get("revision", "legacy")
+        for item in data["source_files"] + data.get("protected_files", []):
+            path = resolve(base, item["path"])
+            actual = digest(path)
+            bindings[str(path)] = actual
+            if actual != item["sha256"]:
+                errors.append({"code": "source_or_protection_hash_changed", "path": str(path)})
+        for lock in data.get("text_locks", []):
+            if text.count(lock["text"]) != lock.get("count", 1):
+                errors.append({"code": "locked_fact_text_changed", "id": lock["id"]})
+
+        parts = sections_of(text)
+        headings = [title for title, body in parts]
+        if headings != HEADINGS:
+            errors.append({"code": "required_sections_changed", "actual": headings})
+        if any(not body.strip() for title, body in parts):
+            errors.append({"code": "empty_section"})
+        sections = dict(parts)
+
+        actual_dialogue = align_split_dialogue(data["dialogue"], dialogue_records(text))
+        if any(re.search(r"(?:台词|心声|旁白)[（(][^）)]*[）)]\s*[：:]|^对白 \S+ 发声人", body, re.M)
+               for title, body in parts if title != "动作与对白时间轴"):
+            errors.append({"code": "dialogue_outside_timeline"})
+        # Catch verbatim quoted repeats without matching a word inside ordinary prose.
+        locked_texts = {line["text"] for line in data["dialogue"]}
+        if any((match[1] or match[2]) in locked_texts for title, body in parts
+               if title != "动作与对白时间轴" for match in QUOTE.finditer(body)):
+            review.append({"code": "quoted_dialogue_outside_timeline_requires_review"})
+        review.extend(dialogue_diagnostics(text))
+        if len(actual_dialogue) != len(data["dialogue"]):
+            errors.append({"code": "dialogue_count_changed"})
+        ids = [item["id"] for item in data["dialogue"]]
+        if len(ids) != len(set(ids)):
+            errors.append({"code": "duplicate_dialogue_id"})
+        for expected, actual in zip(data["dialogue"], actual_dialogue):
+            for key in ("speaker", "text", "voice_ref", "screen_position"):
+                if key not in actual:
+                    review.append({"code": "dialogue_format_unresolved", "id": expected["id"], "field": key})
+                elif actual[key] != expected[key]:
+                    errors.append({"code": "dialogue_contract_changed", "id": expected["id"], "field": key})
+            mode = expected.get("time_mode", "window")
+            if mode not in ("window", "exact"):
+                raise ValueError("invalid_dialogue_time_mode:" + expected["id"])
+            if actual.get("time") is None:
+                review.append({"code": "dialogue_time_format_unresolved", "id": expected["id"]})
+            elif not dialogue_time_is_inside_window(actual["time"], expected["time"]):
+                errors.append({"code": "dialogue_time_outside_locked_window", "id": expected["id"],
+                               "actual": actual["time"], "allowed": expected["time"]})
+            elif mode == "exact" and actual["time"] != expected["time"]:
+                errors.append({"code": "locked_dialogue_endpoints_changed", "id": expected["id"],
+                               "actual": actual["time"], "expected": expected["time"]})
+            elif not 0 <= actual["time"][0] < actual["time"][1] <= data["duration_s"]:
+                errors.append({"code": "dialogue_time_outside_clip", "id": expected["id"]})
+            # Count parsed speech events in order. Identical lines at different times,
+            # and words that also occur in action prose, are legitimate.
+            if "count" in actual and actual["count"] != "1":
+                errors.append({"code": "dialogue_not_once", "id": expected["id"]})
+            if (actual.get("time") is not None
+                    and crosses_shot_cut(actual["time"], data["shots"])
+                    and not declares_crosscut_voice_bridge(text, expected["speaker"], expected["text"])):
+                review.append({"code": "dialogue_cross_cut_bridge_unverified", "id": expected["id"]})
+
+        actual_shots = shots_of(sections.get("动作与对白时间轴", ""))
+        expected_shots = [{"id": re.sub(r"^(?:shot[-_ ]?|S|镜)(?=\d+$)", "", str(shot["id"]), flags=re.I),
+                           "time": shot["time"]} for shot in data["shots"]]
+        if actual_shots != expected_shots:
+            errors.append({"code": "shot_identity_order_or_time_changed"})
+        previous = 0
+        shot_ids = []
+        for shot in data["shots"]:
+            start, end = shot["time"]
+            if start != previous or end <= start:
+                errors.append({"code": "shot_gap_overlap_or_duration", "id": shot["id"]})
+            previous = end
+            shot_ids.append(shot["id"])
+        if previous != data["duration_s"] or len(shot_ids) != len(set(shot_ids)):
+            errors.append({"code": "shot_coverage_or_duplicate_id"})
+
+        import sys
+        validators = str(ROOT / "validators")
+        if validators not in sys.path:
+            sys.path.insert(0, validators)
+        from fov_validator import ANGLE, APPROVED_FOV, compare_fov_files
+        for title in ("光学与景别", "摄影机", "镜头组织"):
+            for match in ANGLE.finditer(sections.get(title, "")):
+                value = float(match[1] or match[2])
+                if value not in APPROVED_FOV:
+                    errors.append({"code": "unapproved_numeric_fov", "section": title, "value": value})
+        comparison = data.get("fov_comparison")
+        if comparison is not None:
+            def bound(name):
+                return resolve(base, comparison[name]) if comparison.get(name) else None
+            if not comparison.get("shot_ir") or not comparison.get("compiler_packet"):
+                raise ValueError("fov_comparison requires shot_ir and compiler_packet")
+            for path in [bound("shot_ir"), bound("compiler_packet"), bound("design"),
+                         *[resolve(base, p) for k in ("continuity", "versions") for p in comparison.get(k, [])]]:
+                if path and path.is_file():
+                    bindings[str(path)] = digest(path)
+            outcome = compare_fov_files(bound("shot_ir"), bound("compiler_packet"), bound("design"), final,
+                        [resolve(base, p) for p in comparison.get("continuity", [])],
+                        [resolve(base, p) for p in comparison.get("versions", [])])
+            result["fov_comparison"] = outcome
+            if outcome["status"] != "PASS":
+                (errors if outcome["status"] == "FAIL" else review).append({"code": "fov_cross_file_" + outcome["status"].lower()})
+        else:
+            result["fov_comparison"] = {"status": "NOT_RUN"}
+        check_assets(data, base, sections.get("参考素材", ""), errors, review, bindings)
+        for side in ("in", "out"):
+            if not data["continuity"].get(side):
+                errors.append({"code": "missing_continuity", "side": side})
+        for seam in data["continuity"].get("seams", []):
+            if seam["status"] != "CONFIRMED":
+                review.append({"code": "direct_seam_open", "seam": seam["id"]})
+        from g7_validation import EXTERNAL_GATE_IDS, STATUSES
+        reported = set()
+        for gate in data["external_gates"]:
+            if gate["id"] in reported or gate["status"] not in STATUSES:
+                errors.append({"code": "external_gate_duplicate_or_invalid", "gate": gate["id"]})
+            reported.add(gate["id"])
+            code = "external_gate_pass_requires_evidence_review" if gate["status"] == "PASS" else "external_gate_open"
+            review.append({"code": code, "gate": gate["id"], "status": gate["status"]})
+        for missing in EXTERNAL_GATE_IDS:
+            if missing not in reported:
+                review.append({"code": "external_gate_not_reported", "gate": missing, "status": "OPEN"})
+        if data.get("subtitle_policy") == "NONE":
+            if not subtitle_policy_is_explicit(sections.get("输出设置", "")):
+                errors.append({"code": "subtitle_policy_missing"})
+            for video in data.get("reference_videos", []):
+                if video.get("burned_subtitles") != "ABSENT_VERIFIED":
+                    review.append({"code": "reference_video_subtitle_precheck_open"})
+        review.append({"code": "independent_g7_required", "scope": "剧情、导演/摄影/表演、空间、首末态、直接接缝、素材语义及声音"})
+        result["deterministic_pass"] = not errors
+        result["decision"] = "FAIL" if errors else "REVIEW_REQUIRED"
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
+        errors.append({"code": "input_or_format_error", "detail": str(error)})
+        result["decision"] = "FAIL"
+    return result
+
+
+def check_assets(data, base, text, errors, review, bindings):
+    """Check owner/reference pairs, never independent substring presence."""
+    assets = data["assets"]
+    for field, code in (("id", "duplicate_asset_id"), ("reference", "duplicate_asset_reference")):
+        values = [item[field] for item in assets]
+        if len(values) != len(set(values)):
+            errors.append({"code": code})
+    slots = [item["upload_slot"] for item in assets if "upload_slot" in item]
+    if any(type(slot) is not int or slot < 1 for slot in slots) or len(slots) != len(set(slots)):
+        errors.append({"code": "duplicate_or_invalid_upload_slot"})
+    characters = [item for item in assets if item.get("kind", "character") == "character"]
+    pairs = []
+    for line in text.splitlines():
+        match = re.fullmatch(r"\s*(.+?)人物参考[：:]\s*(.+?)\s*(?:[；;].*)?", line)
+        if match:
+            reference = re.search(r"@[^\s；;]+(?:\s*｜[^；;]+)?", match[2])
+            pairs.append((match[1].strip(), reference[0].strip() if reference else match[2].strip()))
+        else:
+            legacy = re.fullmatch(r"\s*(@.+?)\s+对应(.+?)当场造型\s+.+", line)
+            if legacy:
+                pairs.append((legacy[2], legacy[1]))
+    expected_pairs = {(item["owner"], item["reference"]) for item in characters}
+    for pair in pairs:
+        if pair not in expected_pairs:
+            errors.append({"code": "asset_wrong_binding", "owner": pair[0], "reference": pair[1]})
+    for item in characters:
+        pair = (item["owner"], item["reference"])
+        count = pairs.count(pair)
+        if count > 1:
+            errors.append({"code": "duplicate_output_asset_binding", "id": item["id"]})
+        elif count == 0:
+            review.append({"code": "asset_pair_format_unresolved", "id": item["id"]})
+    if len({ref for _, ref in pairs}) != len(pairs):
+        errors.append({"code": "asset_output_slot_reused"})
+    if (len(pairs) == len(characters) and set(pairs) == expected_pairs
+            and all("upload_slot" in item for item in characters)
+            and all(type(slot) is int for slot in slots)):
+        ordered = sorted(characters, key=lambda item: item["upload_slot"])
+        if pairs != [(item["owner"], item["reference"]) for item in ordered]:
+            errors.append({"code": "character_upload_order_changed"})
+    for item in assets:
+        if item.get("kind", "character") != "character" and item["reference"] not in text:
+            errors.append({"code": "asset_identity_missing", "id": item["id"]})
+        if item.get("mapping_status") != "CONFIRMED" or "upload_slot" not in item:
+            review.append({"code": "asset_upload_mapping_open", "id": item["id"]})
+    if assets and not data.get("asset_index"):
+        review.append({"code": "asset_authoritative_index_open"})
+    if data.get("asset_index"):
+        source = data["asset_index"]
+        path = resolve(base, source["path"])
+        bindings[str(path)] = digest(path)
+        if bindings[str(path)] != source["sha256"]:
+            errors.append({"code": "asset_index_hash_changed"})
+        index = load(path)
+        rows = index["assets"] if isinstance(index, dict) else index
+        by_id = {row["id"]: row for row in rows}
+        if len(by_id) != len(rows):
+            errors.append({"code": "asset_index_duplicate_id"})
+        for item in assets:
+            approved = by_id.get(item["id"], {})
+            if any(approved.get(key) != item.get(key) for key in ("owner", "reference", "upload_slot")):
+                errors.append({"code": "asset_index_binding_mismatch", "id": item["id"]})
+
+
+def connect(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, timeout=15, isolation_level=None)
+    db.row_factory = sqlite3.Row
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS direct_tasks (
+            clip TEXT, revision TEXT, manifest TEXT UNIQUE, source_hash TEXT, group_id TEXT,
+            context TEXT UNIQUE, state TEXT, result TEXT, g7 TEXT,
+            creation_receipt TEXT, g7_receipt TEXT, PRIMARY KEY(clip, revision));
+        CREATE TABLE IF NOT EXISTS direct_systemic (
+            group_id TEXT, code TEXT, clip TEXT, revision TEXT, evidence TEXT, evidence_hash TEXT,
+            PRIMARY KEY(group_id, code, clip, revision));
+        CREATE TABLE IF NOT EXISTS direct_episode_scopes (
+            episode_id TEXT PRIMARY KEY, tasks_json TEXT NOT NULL);
+    """)
+    # Read-only migration of the historical tables. Their failure records stay intact.
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tasks'").fetchone():
+        db.execute("""INSERT OR IGNORE INTO direct_tasks
+            (clip,revision,manifest,source_hash,group_id,context,state,result,g7)
+            SELECT clip,'legacy',manifest,source_hash,group_id,context,state,result,g7 FROM tasks""")
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='systemic'").fetchone():
+        db.execute("""INSERT OR IGNORE INTO direct_systemic
+            SELECT group_id,code,clip,'legacy',evidence,NULL FROM systemic""")
+    return db
+
+
+def get_task(db, clip, revision):
+    task = db.execute("SELECT * FROM direct_tasks WHERE clip=? AND revision=?", (clip, revision)).fetchone()
+    if not task:
+        raise ValueError("task_not_found")
+    return task
+
+
+def episode_id_for_clip(clip_id):
+    """Use the episode prefix shared by registered Clip identifiers."""
+    match = re.fullmatch(r"(.+)-\d+", str(clip_id))
+    return match.group(1) if match else str(clip_id)
+
+
+def receipt_context(path, expected_role):
+    """Validate the archived fresh-process invocation and observed CLI thread event."""
+    receipt = load(Path(path))
+    argv = receipt["argv"]
+    if receipt["role"] != expected_role or argv[1] != "exec" or "--ephemeral" not in argv or "resume" in argv:
+        raise ValueError("fresh_context_invocation_required")
+    events = Path(receipt["events_path"])
+    if digest(events) != receipt["events_sha256"] or receipt["returncode"] != 0:
+        raise ValueError("context_evidence_invalid")
+    for field in ("input", "output"):
+        if digest(Path(receipt[field + "_path"])) != receipt[field + "_sha256"]:
+            raise ValueError("context_input_output_changed")
+    started = [json.loads(line)["thread_id"] for line in events.read_text(encoding="utf-8").splitlines()
+               if line.strip() and json.loads(line).get("type") == "thread.started"]
+    if started != [receipt["context_id"]]:
+        raise ValueError("observed_unique_thread_required")
+    return receipt["context_id"]
+
+
+def dispatch(args):
+    """Reserve work atomically. Only run launches and observes actual fresh contexts."""
+    if args.action == "g7":
+        raise ValueError("g7_is_external_only_export_review_package_and_wait_for_chatgpt")
+    revision = getattr(args, "revision", "legacy")
+    with closing(connect(args.registry)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if args.action == "register":
+            for path in args.manifests:
+                data = load(path)
+                rev = data.get("revision", "legacy")
+                if data.get("version") not in SUPPORTED_MANIFEST_VERSIONS or not isinstance(rev, str) or not rev.strip():
+                    raise ValueError("version_or_revision_invalid")
+                existing = db.execute("SELECT * FROM direct_tasks WHERE clip=? AND revision=?", (data["clip_id"], rev)).fetchone()
+                if existing and (existing["source_hash"] != digest(path) or existing["manifest"] != str(path.resolve())):
+                    raise ValueError("registered_input_changed")
+                alias = db.execute("SELECT clip,revision FROM direct_tasks WHERE manifest=?", (str(path.resolve()),)).fetchone()
+                if alias and (alias["clip"], alias["revision"]) != (data["clip_id"], rev):
+                    raise ValueError("manifest_already_registered")
+                for previous in db.execute("SELECT * FROM direct_tasks WHERE manifest<>?", (str(path.resolve()),)):
+                    old_manifest = Path(previous["manifest"])
+                    if not old_manifest.exists():
+                        continue
+                    old_data = load(old_manifest)
+                    if resolve(old_manifest.parent, old_data["final"]) == resolve(path.parent, data["final"]):
+                        raise ValueError("revision_output_path_reused")
+                db.execute("""INSERT OR IGNORE INTO direct_tasks
+                    (clip,revision,manifest,source_hash,group_id,state) VALUES (?,?,?,?,?,'QUEUED')""",
+                    (data["clip_id"], rev, str(path.resolve()), digest(path), args.group))
+            completed_episodes = []
+            if getattr(args, "episode_complete", False):
+                completed_episodes = sorted({episode_id_for_clip(load(path)["clip_id"])
+                                             for path in args.manifests})
+                rows = db.execute("SELECT clip,revision FROM direct_tasks ORDER BY clip,revision").fetchall()
+                for episode_id in completed_episodes:
+                    tasks = [[row["clip"], row["revision"]] for row in rows
+                             if episode_id_for_clip(row["clip"]) == episode_id]
+                    db.execute("INSERT OR REPLACE INTO direct_episode_scopes VALUES (?,?)",
+                               (episode_id, json.dumps(tasks)))
+            result = {"registered": len(args.manifests),
+                      "episode_registration_complete": completed_episodes}
+        elif args.action == "claim":
+            if not args.context.strip() or args.parallel < 1:
+                raise ValueError("invalid_context_or_parallel_limit")
+            running = db.execute("SELECT COUNT(*) FROM direct_tasks WHERE state='RUNNING'").fetchone()[0]
+            task = None
+            if running < args.parallel:
+                candidates = db.execute("""SELECT * FROM direct_tasks WHERE state='QUEUED' AND group_id NOT IN
+                    (SELECT group_id FROM direct_systemic GROUP BY group_id,code HAVING COUNT(DISTINCT clip)>=2)
+                    ORDER BY rowid""").fetchall()
+                task = next((row for row in candidates if not getattr(args, "clip", None) or
+                             (row["clip"] == args.clip and row["revision"] == revision)), None)
+            if task:
+                if digest(Path(task["manifest"])) != task["source_hash"]:
+                    raise ValueError("registered_input_changed")
+                db.execute("UPDATE direct_tasks SET state='RUNNING',context=? WHERE clip=? AND revision=?",
+                           (args.context, task["clip"], task["revision"]))
+                result = {"clip_id": task["clip"], "revision": task["revision"], "manifest": task["manifest"],
+                          "reservation": args.context, "context_isolation": "UNVERIFIED_UNTIL_FRESH_PROCESS_RECEIPT"}
+            else:
+                result = {"dispatched": False, "reason": "capacity, queue or affected-group pause"}
+        elif args.action == "record":
+            task = get_task(db, args.clip, revision)
+            if task["state"] != "RUNNING":
+                raise ValueError("task_not_running")
+            value = load(args.result)
+            if digest(Path(task["manifest"])) != task["source_hash"] or value.get("bindings", {}).get("manifest") != task["source_hash"]:
+                raise ValueError("result_input_binding_mismatch")
+            current = check(Path(task["manifest"]))
+            if current != value or current["clip_id"] != args.clip or current["revision"] != revision:
+                raise ValueError("result_stale_or_changed")
+            state = "FAILED" if value["errors"] else "G7_PENDING"
+            db.execute("UPDATE direct_tasks SET state=?,result=? WHERE clip=? AND revision=?",
+                       (state, str(args.result.resolve()), args.clip, revision))
+            result = {"clip_id": args.clip, "revision": revision, "state": state}
+        elif args.action == "systemic":
+            task = get_task(db, args.clip, revision)
+            if task["state"] != "FAILED":
+                raise ValueError("systemic_evidence_requires_actual_failed_task")
+            db.execute("INSERT OR IGNORE INTO direct_systemic VALUES (?,?,?,?,?,?)",
+                       (task["group_id"], args.code, args.clip, revision, str(args.evidence.resolve()), digest(args.evidence)))
+            result = {"recorded": True, "pause_threshold_distinct_clips": 2}
+        else:
+            result = {"tasks": [dict(row) for row in db.execute("SELECT * FROM direct_tasks ORDER BY rowid")],
+                      "paused_groups": [dict(row) for row in db.execute("""SELECT group_id,code,COUNT(DISTINCT clip) AS count
+                          FROM direct_systemic GROUP BY group_id,code HAVING COUNT(DISTINCT clip)>=2""")]}
+        db.commit()
+        result["production_release"] = False
+        return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    actions = parser.add_subparsers(dest="action", required=True)
+    validate = actions.add_parser("check")
+    validate.add_argument("manifest", type=Path)
+    validate.add_argument("output", type=Path)
+    frozen = actions.add_parser("export-episode", help="export a registered episode from frozen DIRECT runs")
+    frozen.add_argument("registry", type=Path)
+    frozen.add_argument("--episode", required=True)
+    frozen.set_defaults(clip=None)
+    run = actions.add_parser("run", help="DIRECT creation with episode-level ChatGPT G7 export")
+    run.add_argument("registry", type=Path)
+    run.add_argument("--clip", required=True)
+    run.add_argument("--revision", required=True)
+    run.add_argument("--codex", default="codex")
+    run.add_argument("--parallel", type=int, default=1)
+    run.add_argument("--timeout", type=int, default=900)
+    for name in ("register", "claim", "record", "systemic", "summary"):
+        action = actions.add_parser(name)
+        action.add_argument("registry", type=Path)
+        if name == "register":
+            action.add_argument("manifests", type=Path, nargs="+")
+            action.add_argument("--group", required=True)
+            action.add_argument("--episode-complete", action="store_true",
+                                help="all available Clip manifests for these episodes are registered")
+        if name == "claim":
+            action.add_argument("--context", required=True, help="reservation only, isolation evidence comes from run")
+            action.add_argument("--parallel", type=int, default=1)
+            action.add_argument("--clip")
+            action.add_argument("--revision", default="legacy")
+        if name in ("record", "systemic"):
+            action.add_argument("--clip", required=True)
+            action.add_argument("--revision", default="legacy")
+        if name == "record":
+            action.add_argument("--result", type=Path, required=True)
+        if name == "systemic":
+            action.add_argument("--code", required=True)
+            action.add_argument("--evidence", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        if args.action == "run":
+            from direct_runtime import run_direct
+            value = run_direct(args)
+        elif args.action == "export-episode":
+            from direct_runtime import export_episode_review_package
+            args.registry = args.registry.resolve(strict=True)
+            value = export_episode_review_package(args, None, None, None, None)
+            if value is None:
+                raise ValueError("episode_not_ready: " + args.episode)
+        elif args.action == "check":
+            value = check(args.manifest)
+            write(args.output, value)
+            print(json.dumps({"clip_id": value.get("clip_id"), "decision": value["decision"],
+                              "errors": value["errors"], "review_count": len(value["review_required"]),
+                              "production_release": False}, ensure_ascii=False))
+            return 1 if value["errors"] else 0
+        else:
+            value = dispatch(args)
+        print(json.dumps(value, ensure_ascii=False))
+        return 1 if value.get("state") == "FAILED" else 0
+    except (OSError, ValueError, KeyError, TypeError, IndexError, sqlite3.Error) as error:
+        print(json.dumps({"error": str(error), "production_release": False}, ensure_ascii=False))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

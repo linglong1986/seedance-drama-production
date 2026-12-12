@@ -1,0 +1,72 @@
+{
+  "manifest_version": "G7-RULE-BINDINGS-1.12",
+  "coverage_version": "G7-COVERAGE-1.3",
+  "required_rule_ids": [
+    "director-core",
+    "acting-core",
+    "seedance-unified",
+    "natural-language-core",
+    "project-contract-core",
+    "location-designer-core"
+  ],
+  "rules": [
+    {
+      "id": "director-core",
+      "version": "v9.6-DIRECT-2",
+      "path": "direct-core/导演分镜与摄影核心规范.md",
+      "sha256": "b8e774b698d8e31bd148d22caf7eb88166dd2dde978e2a664f930ec4decc7e06",
+      "scope": "Director, cinematography, shot motivation, editing logic, and shot continuity"
+    },
+    {
+      "id": "acting-core",
+      "version": "v9.6-DIRECT-2",
+      "path": "direct-core/Acting与表演规范.md",
+      "sha256": "d8c3b3651093dd8559511cf31ebd17517e2b7bff04d5db04ee3c60d888230581",
+      "scope": "Acting objectives, obstacles, tactics, stimuli, observable reactions, and action changes"
+    },
+    {
+      "id": "seedance-unified",
+      "version": "v9.6-DIRECT-2",
+      "path": "direct-core/Seedance统一执行规范.md",
+      "sha256": "13974dc53547c4d68cb11969228d548b921e64a01719e45e73a3c40917873db2",
+      "scope": "Prompt Writer plus maintained official sd25-pe 0.1.1 integration"
+    },
+    {
+      "id": "natural-language-core",
+      "version": "v9.5.3-DIRECT",
+      "path": "direct-core/自然语言表达规范.md",
+      "sha256": "0cdd08c01db320b66000860b899454028929fa9d252e5a40bd0236122c782129",
+      "scope": "Humanizer clarity, observable language, ambiguity, and redundancy"
+    },
+    {
+      "id": "project-contract-core",
+      "version": "v9.6-DIRECT-2",
+      "path": "direct-core/项目锁稿与批量质量合同.md",
+      "sha256": "c6ee2ac4334ca6701d67f3ceee2c159de8542bbdf36d4cd12a7e6e219fae5aa6",
+      "scope": "Locked facts, 15-column contract, version binding, workflow, and external gates"
+    },
+    {
+      "id": "location-designer-core",
+      "version": "v9.6-DIRECT-2",
+      "path": "seedance-location-designer/references/stage-contract.md",
+      "sha256": "3a0174d029ee4a0f65451ceb24fd5e5a7162562743c035ebd3e94e02e352eeb1",
+      "scope": "Location topology, off-screen paths, prop re-entry, occlusion, camera-side visibility, and shot checks"
+    }
+  ],
+  "official_model": {
+    "name": "sd25-pe",
+    "version": "0.1.1",
+    "integration_rule_id": "seedance-unified",
+    "rule_source_sha256": "ee04557ba9a1c9f5517b574e24fc73d0022b22254373074db4c11f3d0635ea57",
+    "maintained_rule_id": "seedance-unified",
+    "source_manifest": "references/v9.5.3_依赖与版本.json",
+    "web_increment": {
+      "url": "https://docs.volcengine.com/docs/ark/seedance-2-5-prompt-guide",
+      "read_date": "2026-12-09",
+      "audit_path": "seedance-prompt-compiler/references/official-guide-audit.md",
+      "audit_sha256": "56bd649909f404840dc27f53ba05ccd262c64dc19af5e3b3708c146ee0b85108",
+      "snapshot_sha256": "d1af36ecd79a5b6cf9e14b47c8ba0b8a56822d68ebc4a340b7abf961e9107006",
+      "maintained_rule_id": "seedance-unified"
+    }
+  }
+}

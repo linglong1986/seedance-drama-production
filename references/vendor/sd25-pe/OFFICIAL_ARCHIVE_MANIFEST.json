@@ -1,0 +1,28 @@
+{
+  "official_source": "https://arkdocs.tos-cn-beijing.volces.com/skills/",
+  "official_skill": "sd25-pe",
+  "source_type": "well-known endpoint via skills CLI",
+  "source_host": "arkdocs.tos-cn-beijing.volces.com",
+  "retrieved_at_local": "2026-12-06T20:59:49+08:00",
+  "version": "0.1.1 (declared in SKILL.md metadata)",
+  "install_location": "work/sd25-pe-cli-check/.agents/skills/sd25-pe",
+  "archive_location": "references/vendor/sd25-pe",
+  "cli_command": "npx --yes skills@latest add \"https://arkdocs.tos-cn-beijing.volces.com/skills/\" --skill sd25-pe --yes --agent codex --copy",
+  "cli_install_status": "SUCCESS, CLI exit code 0; isolated project target confirmed by CLI output and skills-lock.json",
+  "codex_session_load_status": "OPEN / NOT LOADED IN CURRENT SESSION: sd25-pe absent from initial session skill inventory; installing files into project does not prove current-session activation",
+  "cli_downloaded_files": [
+    "SKILL.md"
+  ],
+  "external_references": "No file-path references or external hyperlinks found in the archived SKILL.md. CLI package file list declares only SKILL.md. Separate official guide artifact not provided by endpoint and remains UNVERIFIED.",
+  "files": [
+    {
+      "path": "SKILL.md",
+      "source_sha256": "ee04557ba9a1c9f5517b574e24fc73d0022b22254373074db4c11f3d0635ea57",
+      "copy_hash_match": true,
+      "bytes": 69727,
+      "sha256": "ee04557ba9a1c9f5517b574e24fc73d0022b22254373074db4c11f3d0635ea57"
+    }
+  ],
+  "lock_source_host": "arkdocs.tos-cn-beijing.volces.com",
+  "lock_well_known_digest": "sha256:de823de6dc053ad463a3a5ccd2b1a59bf65f06515ebd5badc12a351d59269f85"
+}

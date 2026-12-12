@@ -1,0 +1,1780 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.seedance.invalid/schemas/shot_ir.schema.json",
+  "title": "Seedance Shot IR",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ir_version",
+    "project",
+    "source_refs",
+    "story_contract",
+    "characters",
+    "assets",
+    "scene",
+    "shots",
+    "actions",
+    "acting",
+    "dialogue_ledger",
+    "audio",
+    "continuity",
+    "model_constraints",
+    "director_locks",
+    "acceptance",
+    "extensions",
+    "clip_policies",
+    "props",
+    "timeline",
+    "prop_states"
+  ],
+  "properties": {
+    "ir_version": {
+      "const": "1.0"
+    },
+    "project": {
+      "$ref": "#/$defs/project"
+    },
+    "source_refs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/source_ref"
+      }
+    },
+    "story_contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "facts",
+        "causal_chain",
+        "relationships",
+        "locked_facts",
+        "forbidden_inferences"
+      ],
+      "properties": {
+        "facts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/record"
+          }
+        },
+        "causal_chain": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/record"
+          }
+        },
+        "relationships": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/record"
+          }
+        },
+        "locked_facts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "forbidden_inferences": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "characters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/character"
+      }
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/asset"
+      }
+    },
+    "scene": {
+      "type": "object",
+      "properties": {
+        "location": {
+          "$ref": "#/$defs/value_status"
+        },
+        "time_state": {
+          "$ref": "#/$defs/value_status"
+        },
+        "anchors": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "prop_ref": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "prop_ref",
+                  "description"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "initial_blocking": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "character_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "position": {
+                "type": "string",
+                "minLength": 1
+              },
+              "facing": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "$ref": "#/$defs/status"
+              },
+              "source_refs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "character_id",
+              "position",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "environment_state": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "prop_state_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "shots": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/shot"
+      },
+      "minItems": 1
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/action"
+      }
+    },
+    "acting": {
+      "type": "object",
+      "properties": {
+        "scene_direction": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ending_event_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shared_event_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "character_tasks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "character_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "motive": {
+                "type": "string",
+                "minLength": 1
+              },
+              "goal": {
+                "type": "string",
+                "minLength": 1
+              },
+              "obstacle": {
+                "type": "string",
+                "minLength": 1
+              },
+              "tactics": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              },
+              "observable_behaviors": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              },
+              "micro_expression_cues": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "trigger_ref": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "behavior": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "trigger_ref",
+                    "behavior"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "listener_response_refs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              },
+              "source_refs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "character_id"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "dialogue_ledger": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/dialogue"
+      }
+    },
+    "audio": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "audio_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "enum": [
+                  "dialogue",
+                  "ambient",
+                  "music",
+                  "effect"
+                ]
+              },
+              "dialogue_ref": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              },
+              "intent": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "$ref": "#/$defs/status"
+              },
+              "timeline_ref": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source_refs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "audio_id",
+              "kind",
+              "timeline_ref",
+              "status"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "dialogue"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "dialogue_ref"
+                  ]
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "dialogue_ref"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "music": {
+          "$ref": "#/$defs/value_status"
+        },
+        "mix_intent": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "additionalProperties": false
+    },
+    "continuity": {
+      "type": "object",
+      "properties": {
+        "in": {
+          "type": "object",
+          "properties": {
+            "characters": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "props": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "costume": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "space": {
+              "type": "string",
+              "minLength": 1
+            },
+            "source_ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "handoff_to_next_clip": {
+              "$ref": "#/$defs/value_status"
+            }
+          },
+          "required": [
+            "props"
+          ],
+          "additionalProperties": false
+        },
+        "out": {
+          "type": "object",
+          "properties": {
+            "characters": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "props": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "costume": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "space": {
+              "type": "string",
+              "minLength": 1
+            },
+            "source_ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "handoff_to_next_clip": {
+              "$ref": "#/$defs/value_status"
+            }
+          },
+          "required": [
+            "props"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "in",
+        "out"
+      ],
+      "additionalProperties": false
+    },
+    "model_constraints": {
+      "type": "object",
+      "properties": {
+        "profile_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model_family": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model_id": {
+          "$ref": "#/$defs/value_status"
+        },
+        "verified_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "api_parameters": {
+          "type": "object",
+          "properties": {
+            "ratio": {
+              "$ref": "#/$defs/value_status"
+            },
+            "duration": {
+              "$ref": "#/$defs/value_status"
+            },
+            "resolution": {
+              "$ref": "#/$defs/value_status"
+            },
+            "generate_audio": {
+              "$ref": "#/$defs/value_status"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "notation_profile": {
+          "$ref": "#/$defs/value_status"
+        }
+      },
+      "required": [
+        "notation_profile"
+      ],
+      "additionalProperties": false
+    },
+    "director_locks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/lock"
+      }
+    },
+    "acceptance": {
+      "$ref": "#/$defs/acceptance"
+    },
+    "extensions": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "vendor",
+          "version",
+          "data"
+        ],
+        "properties": {
+          "vendor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "clip_policies": {
+      "type": "object",
+      "properties": {
+        "subtitle_policy": {
+          "$ref": "#/$defs/value_status"
+        }
+      },
+      "required": [
+        "subtitle_policy"
+      ],
+      "additionalProperties": false
+    },
+    "props": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/prop"
+      }
+    },
+    "timeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "events"
+      ],
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/timeline_event"
+          }
+        }
+      }
+    },
+    "prop_states": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/prop_state"
+      }
+    },
+    "voice_bindings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/voice_binding"
+      }
+    }
+  },
+  "$defs": {
+    "status": {
+      "enum": [
+        "CONFIRMED",
+        "UNKNOWN",
+        "N/A",
+        "OPEN",
+        "CONDITIONAL",
+        "LOCKED",
+        "NOT_RUN",
+        "PASS",
+        "FAIL",
+        "REVIEW_REQUIRED"
+      ]
+    },
+    "value_status": {
+      "type": "object",
+      "required": [
+        "value",
+        "status"
+      ],
+      "properties": {
+        "value": {},
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "source_refs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "UNKNOWN",
+                  "OPEN",
+                  "N/A"
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "CONFIRMED"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "source_refs": {
+                "minItems": 1
+              }
+            },
+            "required": [
+              "source_refs"
+            ]
+          }
+        }
+      ],
+      "additionalProperties": false
+    },
+    "source_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "locator",
+        "version",
+        "sha256",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string"
+        },
+        "locator": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "status": {
+          "enum": [
+            "CONFIRMED",
+            "OPEN",
+            "UNKNOWN"
+          ]
+        },
+        "authorized_by": {
+          "$ref": "#/$defs/value_status"
+        },
+        "approved_facts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    },
+    "record": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "type": "string",
+          "minLength": 1
+        },
+        "consequence": {
+          "type": "string",
+          "minLength": 1
+        },
+        "characters": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        }
+      },
+      "required": [
+        "id",
+        "source_refs"
+      ],
+      "additionalProperties": false
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "project_id",
+        "source_workflow_version",
+        "clip_id",
+        "language",
+        "model_profile_ref",
+        "task_type",
+        "status"
+      ],
+      "properties": {
+        "project_id": {
+          "type": "string"
+        },
+        "source_workflow_version": {
+          "type": "string"
+        },
+        "clip_id": {
+          "type": "string"
+        },
+        "language": {
+          "type": "string"
+        },
+        "model_profile_ref": {
+          "type": "string"
+        },
+        "task_type": {
+          "$ref": "#/$defs/value_status"
+        },
+        "status": {
+          "enum": [
+            "READY",
+            "DESIGN_SAMPLE_ONLY",
+            "OPEN",
+            "BLOCKED",
+            "TEST_ONLY"
+          ]
+        }
+      }
+    },
+    "character": {
+      "type": "object",
+      "properties": {
+        "character_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "identity": {
+          "$ref": "#/$defs/value_status"
+        },
+        "appearance_snapshot": {
+          "$ref": "#/$defs/value_status"
+        },
+        "voice_ref": {
+          "$ref": "#/$defs/value_status"
+        }
+      },
+      "required": [
+        "character_id",
+        "identity"
+      ],
+      "additionalProperties": false
+    },
+    "asset": {
+      "type": "object",
+      "properties": {
+        "asset_id": {
+          "type": "string"
+        },
+        "upload_index": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "media_type": {
+          "enum": [
+            "image",
+            "video",
+            "audio",
+            "text",
+            "other"
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "uri": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sha256": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "$ref": "#/$defs/status"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "uri",
+            "sha256",
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "reference_role": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "use_scope": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "exclude_scope": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "depicts_prop_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "asset_id",
+        "upload_index",
+        "media_type",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "shot": {
+      "type": "object",
+      "properties": {
+        "shot_id": {
+          "type": "string"
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "timeline_ref": {
+          "type": "string"
+        },
+        "framing": {
+          "type": "string",
+          "minLength": 1
+        },
+        "camera": {
+          "type": "object",
+          "properties": {
+            "position": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "$ref": "#/$defs/value_status"
+                }
+              ]
+            },
+            "movement": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "$ref": "#/$defs/value_status"
+                }
+              ]
+            },
+            "fov": {
+              "$ref": "#/$defs/value_status"
+            },
+            "status": {
+              "$ref": "#/$defs/status"
+            },
+            "source_refs": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uniqueItems": true
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "focus": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fov": {
+          "$ref": "#/$defs/value_status"
+        },
+        "depth_of_field": {
+          "$ref": "#/$defs/value_status"
+        },
+        "lighting": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "dialogue_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "director_intent": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "text_camera_design": {
+          "type": "object",
+          "properties": {
+            "shot_size": {
+              "$ref": "#/$defs/value_status"
+            },
+            "framing_boundaries": {
+              "$ref": "#/$defs/value_status"
+            },
+            "camera_position_view": {
+              "$ref": "#/$defs/value_status"
+            },
+            "subject_placement": {
+              "$ref": "#/$defs/value_status"
+            },
+            "perspective": {
+              "$ref": "#/$defs/value_status"
+            },
+            "focus_depth": {
+              "$ref": "#/$defs/value_status"
+            },
+            "in_shot_stability": {
+              "$ref": "#/$defs/value_status"
+            }
+          },
+          "required": [
+            "shot_size",
+            "framing_boundaries",
+            "camera_position_view",
+            "subject_placement",
+            "perspective",
+            "focus_depth",
+            "in_shot_stability"
+          ],
+          "additionalProperties": false
+        },
+        "fov_rationale": {
+          "$ref": "#/$defs/value_status"
+        }
+      },
+      "required": [
+        "shot_id",
+        "order",
+        "timeline_ref",
+        "action_refs",
+        "dialogue_refs"
+      ],
+      "additionalProperties": false
+    },
+    "action": {
+      "type": "object",
+      "properties": {
+        "action_id": {
+          "type": "string"
+        },
+        "timeline_ref": {
+          "type": "string"
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "executor": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "type": "string",
+          "minLength": 1
+        },
+        "strategy": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start_state": {
+          "type": "object",
+          "properties": {
+            "prop_state_ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "right_hand": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prop_state_ref"
+          ],
+          "additionalProperties": false
+        },
+        "end_state": {
+          "type": "object",
+          "properties": {
+            "prop_state_ref": {
+              "type": "string",
+              "minLength": 1
+            },
+            "right_hand": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prop_state_ref"
+          ],
+          "additionalProperties": false
+        },
+        "process": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "physical_constraints": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "action_id",
+        "executor",
+        "target",
+        "start_state",
+        "end_state",
+        "process",
+        "timeline_ref",
+        "source_refs"
+      ],
+      "additionalProperties": false
+    },
+    "dialogue": {
+      "type": "object",
+      "properties": {
+        "dialogue_id": {
+          "type": "string"
+        },
+        "speaker": {
+          "type": "string"
+        },
+        "locked_text": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "LOCKED",
+            "OPEN"
+          ]
+        },
+        "timeline_ref": {
+          "type": "string"
+        },
+        "text_encoding": {
+          "const": "UTF-8"
+        },
+        "source_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1
+        },
+        "voice_ref": {
+          "$ref": "#/$defs/value_status"
+        },
+        "emotion": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "$ref": "#/$defs/value_status"
+            }
+          ]
+        },
+        "screen_position": {
+          "enum": [
+            "画内",
+            "画外"
+          ]
+        },
+        "listener_response_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "dialogue_id",
+        "speaker",
+        "locked_text",
+        "status",
+        "timeline_ref",
+        "voice_ref",
+        "screen_position",
+        "source_refs",
+        "listener_response_refs"
+      ],
+      "additionalProperties": false
+    },
+    "prop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prop_id",
+        "canonical_identity",
+        "source_refs",
+        "status"
+      ],
+      "properties": {
+        "prop_id": {
+          "type": "string"
+        },
+        "canonical_identity": {
+          "type": "string"
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        }
+      }
+    },
+    "prop_state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prop_state_id",
+        "prop_id",
+        "canonical_state",
+        "source_refs",
+        "status"
+      ],
+      "properties": {
+        "prop_state_id": {
+          "type": "string"
+        },
+        "prop_id": {
+          "type": "string"
+        },
+        "canonical_state": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_refs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        }
+      }
+    },
+    "timeline_event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timeline_id",
+        "target_refs",
+        "kind",
+        "time_window_s"
+      ],
+      "properties": {
+        "timeline_id": {
+          "type": "string"
+        },
+        "target_refs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "kind": {
+          "enum": [
+            "shot",
+            "action",
+            "dialogue",
+            "audio"
+          ]
+        },
+        "time_window_s": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "number",
+              "minimum": 0
+            }
+          ],
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "lock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lock_id",
+        "kind",
+        "target_refs",
+        "source_ref",
+        "scope",
+        "strength",
+        "allowed_transformations",
+        "verification_method",
+        "status",
+        "authorized_by",
+        "version"
+      ],
+      "properties": {
+        "lock_id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "target_refs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "canonical_value": {},
+        "source_ref": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "object",
+          "required": [
+            "clip_ids",
+            "time_event_refs"
+          ],
+          "properties": {
+            "clip_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "time_event_refs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "strength": {
+          "enum": [
+            "ABSOLUTE",
+            "BOUNDED",
+            "ADVISORY"
+          ]
+        },
+        "allowed_transformations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "verification_method": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "enum": [
+            "LOCKED",
+            "OPEN"
+          ]
+        },
+        "authorized_by": {
+          "$ref": "#/$defs/value_status"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "canonical_value"
+          ]
+        },
+        {
+          "required": [
+            "source_ref"
+          ]
+        }
+      ]
+    },
+    "acceptance": {
+      "type": "object",
+      "required": [
+        "g6",
+        "g7_pre",
+        "g7_post"
+      ],
+      "properties": {
+        "g6": {
+          "$ref": "#/$defs/gate"
+        },
+        "g7_pre": {
+          "$ref": "#/$defs/g7"
+        },
+        "g7_post": {
+          "$ref": "#/$defs/g7"
+        },
+        "director_acceptance": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "external_gates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "gate": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "$ref": "#/$defs/status"
+              },
+              "evidence": {}
+            },
+            "required": [
+              "gate",
+              "status"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "gate": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "CONDITIONAL",
+            "OPEN",
+            "NOT_RUN"
+          ]
+        },
+        "reason_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "open_items": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "g7": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "OPEN",
+            "NOT_RUN"
+          ]
+        },
+        "immutable_record": {
+          "const": true
+        },
+        "prompt_sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reviewer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reviewed_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "status",
+        "immutable_record"
+      ],
+      "additionalProperties": false
+    },
+    "voice_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "character_id",
+        "voice_ref",
+        "audio_asset_ref",
+        "status",
+        "source_refs"
+      ],
+      "properties": {
+        "character_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "voice_ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audio_asset_ref": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "status": {
+          "enum": [
+            "CONFIRMED",
+            "OPEN"
+          ]
+        },
+        "source_refs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "time_range_s": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "project": {
+            "properties": {
+              "status": {
+                "const": "DESIGN_SAMPLE_ONLY"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "acceptance": {
+            "properties": {
+              "g6": {
+                "properties": {
+                  "status": {
+                    "const": "FAIL"
+                  },
+                  "reason_code": {
+                    "const": "SAMPLE-001"
+                  }
+                },
+                "required": [
+                  "reason_code"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
