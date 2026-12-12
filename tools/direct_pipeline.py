@@ -12,8 +12,8 @@ from direct_dialogue import HEADINGS, QUOTE, align_split_dialogue, dialogue_reco
 from direct_performance import design_notice, performance_diagnostics
 from episode_rhythm import episode_id_for_clip, read_plan
 
-VERSION = "v9.8-DIRECT"
-SUPPORTED_MANIFEST_VERSIONS = (VERSION, "v9.7-DIRECT", "v9.6-DIRECT", "v9.5.3-DIRECT")
+VERSION = "v9.9-DIRECT"
+SUPPORTED_MANIFEST_VERSIONS = (VERSION, "v9.8-DIRECT", "v9.7-DIRECT", "v9.6-DIRECT", "v9.5.3-DIRECT")
 
 
 def dialogue_time_is_inside_window(utterance, allowed_window):

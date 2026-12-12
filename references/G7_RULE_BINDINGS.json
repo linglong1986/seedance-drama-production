@@ -1,5 +1,5 @@
 {
-  "manifest_version": "G7-RULE-BINDINGS-1.14",
+  "manifest_version": "G7-RULE-BINDINGS-1.15",
   "coverage_version": "G7-COVERAGE-1.3",
   "required_rule_ids": [
     "director-core",
@@ -12,23 +12,23 @@
   "rules": [
     {
       "id": "director-core",
-      "version": "v9.8-DIRECT",
+      "version": "v9.9-DIRECT",
       "path": "direct-core/导演分镜与摄影核心规范.md",
-      "sha256": "4e3584ebd035fb462c0d4f76c415ffdf51ae86ab5689f2630f0bf1b9ec466da7",
+      "sha256": "aef2cae459be534b3c51445cd5a2eb5ef8ba6b83a5b6d7d295a54e26f489bd8c",
       "scope": "Director, cinematography, shot motivation, editing logic, and shot continuity"
     },
     {
       "id": "acting-core",
-      "version": "v9.8-DIRECT",
+      "version": "v9.9-DIRECT",
       "path": "direct-core/Acting与表演规范.md",
-      "sha256": "8126349743442658653aa2dd8338feeeed98b5621aa70eba769f835d2688f8c8",
+      "sha256": "8efe4e144669e36b553592fcd981753a602f8d055b549419cde19d4d1e98d704",
       "scope": "Acting objectives, obstacles, tactics, stimuli, observable reactions, and action changes"
     },
     {
       "id": "seedance-unified",
-      "version": "v9.8-DIRECT",
+      "version": "v9.9-DIRECT",
       "path": "direct-core/Seedance统一执行规范.md",
-      "sha256": "052a22de4aed54914a5ec99260d9a4ccbb333b255056f92e5a08e3839a6549c5",
+      "sha256": "3921117a3c7e99b13929b68c5ce8fb8cebc889b1b42b03644244da8f62c71bef",
       "scope": "Prompt Writer plus maintained official sd25-pe 0.1.1 integration"
     },
     {

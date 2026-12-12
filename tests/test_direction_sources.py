@@ -61,6 +61,8 @@ class DirectionSourceTests(unittest.TestCase):
     def test_guidance_links_and_stage_order(self):
         for page in [ROOT / "README.md", ROOT / "SKILL.md", REF / "DIRECTION_AUDIT.md",
                      ROOT / "seedance-director/references/scene-direction.md",
+                     ROOT / "seedance-director/references/framing.md",
+                     *ROOT.glob("examples/E04-01/*.md"),
                      ROOT / "seedance-g7-reviewer/references/review-pack-export.md",
                      *ROOT.glob("examples/E03/*.md")]:
             text = page.read_text(encoding="utf-8")

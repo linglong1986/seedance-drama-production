@@ -39,10 +39,11 @@ def time_window_after_action(prefix):
 
 
 def performance_diagnostics(text):
-    """Flag on-screen lines lacking a cue or a separate timed name mention.
+    """Locate missing delivery or concurrent text in the shot where speech starts.
 
     A name may be an object rather than the actor, and a held reaction may
-    extend across several lines. Both require semantic review even without flags.
+    extend across several lines. Off-screen dialogue can play over a listener,
+    an object or an empty room. Only a reviewer can assess the intended image.
     """
     speech_rows, actions = [], []
     for shot, number, line, speech in timeline_rows(text):
@@ -50,24 +51,30 @@ def performance_diagnostics(text):
             continue
         if speech:
             position = re.search("画内|画外", speech["delivery"])
-            if speech["kind"] == "台词" and position and position[0] == "画内":
-                speech_rows.append((shot, number, speech, time_window_after_action(line[:speech.start()])))
+            if speech["kind"] == "台词" and position:
+                window = time_window_after_action(line[:speech.start()])
+                speech_rows.append((shot, number, speech, window, position[0]))
             continue
-        if CANONICAL.match(line):
+        if CANONICAL.match(line) or SHOT.match(line):
             continue
         prose = QUOTE.sub("", line)
         window = time_window(prose)
-        if window:
-            actions.append((shot, window, TIME_WINDOW.sub("", prose)))
+        body = TIME_WINDOW.sub("", prose)
+        if window and window[0] < window[1] and re.search(r"\w", body):
+            actions.append((shot, window, body))
 
     findings = []
-    for shot, line, speech, window in speech_rows:
+    for shot, line, speech, window, position in speech_rows:
         location = dict(shot=shot, line=line, speaker=speech["speaker"], time=window)
+        concurrent = [body for s, (start, end), body in actions
+                      if window and s == shot and start < window[1] and end > window[0]]
+        if position == "画外":
+            if window and not concurrent:
+                findings.append(dict(code="offscreen_dialogue_visual_context_requires_review", **location))
+            continue
         if speech["delivery"].strip() == "画内":
             findings.append(dict(code="delivery_only_position_requires_review", **location))
-        if window and not any(s == shot and speech["speaker"] in body
-                              and start < window[1] and end > window[0]
-                              for s, (start, end), body in actions):
+        if window and not any(speech["speaker"] in body for body in concurrent):
             findings.append(dict(code="speaker_action_window_requires_review", **location))
     return findings
 

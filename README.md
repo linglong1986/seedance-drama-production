@@ -1,8 +1,12 @@
-# Seedance 短剧制作 · v9.8 DIRECT
+# Seedance 短剧制作 · v9.9 DIRECT
 
 从锁稿和参考素材出发，依次完成整集节拍、场景图设计、导演分镜、表演任务和逐 Clip 提示词。场景图默认采用文字布局，同场复用，生成图片单独按需进行。需要独立审查时，工具将同一集的冻结候选和依据汇总成一份 G7 外审包。
 
 [技能入口](SKILL.md) · [专业能力继承审计](references/DIRECTION_AUDIT.md) · [导演选案](seedance-director/references/scene-direction.md) · [历史修订](RULE_AUDIT.md) · [门口戏示例](seedance-prompt-compiler/references/template-v9.7.txt) · [官方指南核读](seedance-prompt-compiler/references/official-guide-audit.md) · [整集导出](seedance-g7-reviewer/references/review-pack-export.md) · [外审后修订](references/external-g7-revision.md)
+
+## 同一句话拍两次
+
+[成片与构图分析](seedance-director/references/framing.md)把取景、听者与切点放在一起看。[合影](examples/E04-01/plan.md)用两种拍法比较观众何时看见母亲松手。再看[三镜执行稿](examples/E04-01/execution.txt)，两句画外提醒原字相同，女儿第一次只挪脚，第二次才换手挽住母亲。
 
 ## 试写一场戏
 
@@ -39,6 +43,8 @@ python -m unittest discover -s tests -v
 两个 `check` 示例预期 `errors=[]`、`deterministic_pass=true`、`decision=REVIEW_REQUIRED`、`production_release=false`。实际图片、声音、字幕等八项外部门禁尚无实证。检查结果中的 `fov_comparison.status=NOT_RUN` 表示没有提供 Shot IR 比对材料。
 
 ### 怎样检查表演
+
+`offscreen_dialogue_visual_context_requires_review` 提醒复看带时码的画外台词。程序在起声镜中没找到与它同时的独立标时正文。这里可以写听者、物件或有意保持的空景。程序不能判断该行是否有效，镜头说明也可能被算入。跨切续声另由人工逐镜核对。旁白与心声不触发此项。
 
 `review_required` 会为标准时间轴中的部分画内台词提供定位。`delivery_only_position_requires_review` 表示台词括号里只有“画内”。`speaker_action_window_requires_review` 表示本镜中没有找到与该句发声重叠、且写到说话人姓名的独立标时行。连续静止、跨句行动、只用身份称呼或旧格式都可能需要人工确认。出现姓名也无法证明人物真的在行动。参照[审查方法](G7审查writing-block.md)看整场。
 

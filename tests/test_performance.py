@@ -19,6 +19,7 @@ SAMPLE = ROOT / "examples/E02-01"
 TIMELINE = "【动作与对白时间轴】\n镜01，0–4秒\n"
 ACTION = "speaker_action_window_requires_review"
 DELIVERY = "delivery_only_position_requires_review"
+OFFSCREEN = "offscreen_dialogue_visual_context_requires_review"
 
 
 class PerformanceTests(unittest.TestCase):
@@ -51,10 +52,16 @@ class PerformanceTests(unittest.TestCase):
             self.assertNotIn(ACTION, codes)
             self.assertNotIn(DELIVERY, codes)
         self.assertIn(self.data["version"], direct.SUPPORTED_MANIFEST_VERSIONS)
-        for version in ("v9.6-DIRECT", "v9.7-DIRECT", direct.VERSION):
+        for version in ("v9.6-DIRECT", "v9.7-DIRECT", "v9.8-DIRECT", direct.VERSION):
             with self.assertRaisesRegex(ValueError, "core_rule_requires_full_text"):
                 runtime.rule_plan(dict(version=version, rule_refs=[dict(id="acting-core", line_range=[1, 1])]))
         self.assertIn("v9.5.3-DIRECT", direct.SUPPORTED_MANIFEST_VERSIONS)
+
+    def test_previous_direct_version_still_checks_a_bound_candidate(self):
+        self.data["version"] = "v9.8-DIRECT"
+        direct.write(self.manifest, self.data)
+        self.final.write_text(self.prompt, encoding="utf-8")
+        self.assertEqual(direct.check(self.manifest)["errors"], [])
 
     def test_speech_only_not_hidden_by_acting_summary(self):
         direct.write(self.manifest, self.data)
@@ -87,6 +94,42 @@ class PerformanceTests(unittest.TestCase):
         self.assertFalse(performance_diagnostics(text + "2–3秒 甲台词（画内，压低嗓音）：「借过。」"))
         for row in ("", "乙台词（画外）", "乙旁白（画外）", "乙心声（画内，闭唇）"):
             self.assertFalse(performance_diagnostics(text + (f"1–3秒 {row}：「好。」" if row else "")))
+
+    def test_offscreen_dialogue_needs_concurrent_text_but_no_speaker_on_camera(self):
+        row = "1–3秒 乙台词（轻声，画外）：「好。」"
+        issue, = performance_diagnostics(TIMELINE + row)
+        self.assertEqual(issue, dict(code=OFFSCREEN, line=3, speaker="乙", shot="01", time=[1, 3]))
+        for cue in ("甲听见后仍等着。", "纸条压在杯底。", "走廊依旧空着。"):
+            self.assertFalse(performance_diagnostics(TIMELINE + "0–4秒 " + cue + "\n" + row))
+        for cue in ("0–1秒 甲回头。", "1–3秒 「一句话」", "2–2秒 门响。", "1–3秒", "1–3秒 丙心声（画外）：「好。」"):
+            text = TIMELINE + cue + "\n" + row + "\n镜02，4–6秒\n1–3秒 甲等着。"
+            self.assertEqual([w["code"] for w in performance_diagnostics(text)], [OFFSCREEN])
+
+    def test_no_new_warning_for_narration_untimed_or_on_screen_start(self):
+        for row in ("1–3秒 乙心声（画外）", "1–3秒 乙旁白（画外）", "乙台词（画外）",
+                    "1–3秒 乙台词（画内起声、跨切后画外续声）"):
+            warnings = performance_diagnostics(TIMELINE + row + "：「好。」")
+            self.assertNotIn(OFFSCREEN, [w["code"] for w in warnings])
+
+    def test_portrait_two_identical_lines_keep_distinct_windows_and_nonblocking_review(self):
+        folder = ROOT / "examples/E04-01"
+        data = direct.load(folder / "manifest.json")
+        self.assertEqual(data["version"], direct.VERSION)
+        self.assertEqual([d["time"] for d in data["dialogue"]], [[1, 2.5], [6, 7.5]])
+        prompt = (folder / data["final"]).read_text(encoding="utf-8")
+        self.assertEqual(prompt.count("「靠近一点。」"), 2)
+        self.assertFalse(performance_diagnostics(prompt))
+        for item in data["source_files"]:
+            (self.root / item["path"]).write_bytes((folder / item["path"]).read_bytes())
+        direct.write(self.manifest, data)
+        for remove in (False, True):
+            candidate = "\n".join(row for row in prompt.splitlines() if not (remove and row.startswith("5.5–7.5秒 ")))
+            (self.root / data["final"]).write_text(candidate, encoding="utf-8")
+            result = direct.check(self.manifest)
+            self.assertEqual(result["errors"], [])
+            self.assertEqual(result["decision"], "REVIEW_REQUIRED")
+            hits = [w["time"] for w in result["review_required"] if w["code"] == OFFSCREEN]
+            self.assertEqual(hits, [[6, 7.5]] if remove else [])
 
     def test_delivery_and_body_edits_separate_from_locked_speech(self):
         for cue in ("画内", "低声、画内", "画内，起声轻缓，尾音加重"):
@@ -144,5 +187,7 @@ class PerformanceTests(unittest.TestCase):
             manual = archive.read("g7_input_manual.txt").decode()
             self.assertIn("遮住台词", manual)
             for packet in (manual, creation):
+                self.assertIn("画幅边缘", packet)
+                self.assertIn("画外对白", packet)
                 self.assertIn("周远想让林夏自己停下来", packet)
                 self.assertIn(sources[1]["sha256"], packet)

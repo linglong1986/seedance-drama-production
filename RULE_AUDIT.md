@@ -1,3 +1,7 @@
+# v9.9 DIRECT 取景、切点与重复台词
+
+新增[成片分析方法](seedance-director/references/framing.md)及[合影试排](examples/E04-01/plan.md)。将画幅边缘、同框与切开的取舍、画外声的同期画面、重复台词的现场依据写进创作和审查。新增画外台词文本定位，仅供复看。G7-RULE-BINDINGS-1.15 更新导演、表演和统一执行规则的版本与摘要。沿用十五栏和 G7 响应结构，兼容 v9.8 清单。旧任务显式绑定的历史哈希不被替换。
+
 # v9.8 DIRECT 短剧导演与整集复核
 
 详见[来源逐项对照和取舍](references/DIRECTION_AUDIT.md)。本轮将开场、反应对照、揭示时点、结尾兑现、关键对白九问和无词段复核写回当前制作流程。明确在导演分镜前先做文字场景图。新增[两段竖屏练习](examples/E03/plan.md)与[时间轴检查说明](seedance-g7-reviewer/references/review-pack-export.md)。
