@@ -19,6 +19,7 @@
   "dialogue": [
     {
       "id": "D01",
+      "kind": "台词",
       "speaker": "摄影师",
       "screen_position": "画外",
       "voice_ref": "清晰平和的成年男声，普通话",
@@ -31,6 +32,7 @@
     },
     {
       "id": "D02",
+      "kind": "台词",
       "speaker": "摄影师",
       "screen_position": "画外",
       "voice_ref": "清晰平和的成年男声，普通话",
@@ -70,6 +72,10 @@
     "shot-02": ["左手离开裤缝", "朝女儿微微摊开"],
     "shot-03": ["左手接稳提带", "右手才松开", "女儿右手挽上母亲左臂", "母亲收紧左臂"]
   },
+  "performance_triggers": [
+    {"shot_id": "shot-03", "cue": "左手接稳提带", "after_dialogue": "D02", "source_cue": "左手接稳身前的提带"}
+  ],
+  "text_locks": [{"id": "no_shutter", "text": "无快门声"}],
   "assets": [],
   "subtitle_policy": "NONE",
   "continuity": {

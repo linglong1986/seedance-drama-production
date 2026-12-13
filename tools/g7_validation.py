@@ -260,6 +260,61 @@ def validate_g7_response(
 
     gates = value["external_gates"]
     _require(isinstance(gates, list) and len(gates) == len(EXTERNAL_GATE_IDS), "g7_external_gate_count")
+    gate_by_id = validate_external_gates(gates, evidence_catalog)
+    _require(set(gate_by_id) == set(EXTERNAL_GATE_IDS), "g7_external_gate_missing")
+
+    external_aggregate = coverage_by_id["G7-12"]
+    gate_values = set(gate_by_id.values())
+    if "FAIL" in gate_values:
+        _require(external_aggregate == "FAIL", "g7_external_aggregate_mismatch")
+    elif "REVIEW_REQUIRED" in gate_values:
+        _require(external_aggregate == "REVIEW_REQUIRED", "g7_external_aggregate_mismatch")
+    elif "OPEN" in gate_values:
+        _require(external_aggregate == "OPEN", "g7_external_aggregate_mismatch")
+    elif gate_values == {"N/A"}:
+        _require(external_aggregate == "N/A", "g7_external_aggregate_mismatch")
+    else:
+        _require(external_aggregate == "PASS", "g7_external_aggregate_mismatch")
+
+    findings = value["findings"]
+    severities, failures = validate_findings(findings, clip_id, revision, candidate_text, expected_by_id,
+                                             rule_catalog, evidence_catalog)
+
+    failed_checks = {(shot_id, domain_id) for shot_id, checks in observed_shots.items()
+                     for domain_id, status in checks.items() if status == "FAIL"}
+    failed_domains = {domain_id for domain_id, status in coverage_by_id.items() if status == "FAIL"}
+    failed_gates = {gate_id for gate_id, status in gate_by_id.items() if status == "FAIL"}
+    for shot_id, domain_id in failed_checks:
+        _require(any(finding["severity"] == "ERROR" and domain_id in finding["domain_ids"]
+                     and finding["shot_id"] == shot_id for finding in findings),
+                 f"g7_failed_shot_without_issue:{shot_id}:{domain_id}")
+    for domain_id in failed_domains:
+        _require(any(finding["severity"] == "ERROR" and domain_id in finding["domain_ids"]
+                     for finding in findings), f"g7_failed_domain_without_issue:{domain_id}")
+    for gate_id in failed_gates:
+        _require(any(finding["severity"] == "ERROR" and "G7-12" in finding["domain_ids"]
+                     for finding in findings), f"g7_failed_gate_without_issue:{gate_id}")
+    for finding in failures:
+        linked_failure = any(domain_id in failed_domains for domain_id in finding["domain_ids"])
+        linked_failure = linked_failure or any(
+            (finding["shot_id"], domain_id) in failed_checks for domain_id in finding["domain_ids"]
+        )
+        linked_failure = linked_failure or ("G7-12" in finding["domain_ids"] and bool(failed_gates))
+        _require(linked_failure, f"g7_error_without_failed_check:{finding['issue_id']}")
+
+    covered_statuses = [coverage_by_id[domain_id] for domain_id in SHOT_DOMAIN_IDS]
+    covered_statuses.extend(shot_statuses)
+    if "FAIL" in covered_statuses or "FAIL" in gate_values or "ERROR" in severities:
+        expected_decision = "FAIL"
+    elif (any(status in {"REVIEW_REQUIRED", "OPEN"} for status in covered_statuses)
+          or "REVIEW_REQUIRED" in gate_values or "REVIEW_REQUIRED" in severities):
+        expected_decision = "REVIEW_REQUIRED"
+    else:
+        expected_decision = "PASS"
+    _require(value["decision"] == expected_decision, "g7_decision_coverage_mismatch")
+
+
+def validate_external_gates(gates, evidence_catalog):
     gate_by_id = {}
     for gate in gates:
         _require(isinstance(gate, dict) and set(gate) == {
@@ -285,22 +340,11 @@ def validate_g7_response(
         if gate["status"] == "N/A":
             _require(len(gate["rationale"].strip()) >= 12, f"g7_external_gate_na_without_reason:{gate_id}")
         gate_by_id[gate_id] = gate["status"]
-    _require(set(gate_by_id) == set(EXTERNAL_GATE_IDS), "g7_external_gate_missing")
+    return gate_by_id
 
-    external_aggregate = coverage_by_id["G7-12"]
-    gate_values = set(gate_by_id.values())
-    if "FAIL" in gate_values:
-        _require(external_aggregate == "FAIL", "g7_external_aggregate_mismatch")
-    elif "REVIEW_REQUIRED" in gate_values:
-        _require(external_aggregate == "REVIEW_REQUIRED", "g7_external_aggregate_mismatch")
-    elif "OPEN" in gate_values:
-        _require(external_aggregate == "OPEN", "g7_external_aggregate_mismatch")
-    elif gate_values == {"N/A"}:
-        _require(external_aggregate == "N/A", "g7_external_aggregate_mismatch")
-    else:
-        _require(external_aggregate == "PASS", "g7_external_aggregate_mismatch")
 
-    findings = value["findings"]
+def validate_findings(findings, clip_id, revision, candidate_text, expected_by_id, rule_catalog, evidence_catalog):
+    rule_ids = set(rule_catalog)
     _require(isinstance(findings, list), "g7_findings_invalid")
     issue_ids = set()
     severities = set()
@@ -362,36 +406,22 @@ def validate_g7_response(
         _require(item["status"] == "OPEN", f"g7_finding_must_remain_open:{issue_id}")
         if item["severity"] == "ERROR":
             failures.append(item)
+    return severities, failures
 
-    failed_checks = {(shot_id, domain_id) for shot_id, checks in observed_shots.items()
-                     for domain_id, status in checks.items() if status == "FAIL"}
-    failed_domains = {domain_id for domain_id, status in coverage_by_id.items() if status == "FAIL"}
-    failed_gates = {gate_id for gate_id, status in gate_by_id.items() if status == "FAIL"}
-    for shot_id, domain_id in failed_checks:
-        _require(any(finding["severity"] == "ERROR" and domain_id in finding["domain_ids"]
-                     and finding["shot_id"] == shot_id for finding in findings),
-                 f"g7_failed_shot_without_issue:{shot_id}:{domain_id}")
-    for domain_id in failed_domains:
-        _require(any(finding["severity"] == "ERROR" and domain_id in finding["domain_ids"]
-                     for finding in findings), f"g7_failed_domain_without_issue:{domain_id}")
-    for gate_id in failed_gates:
-        _require(any(finding["severity"] == "ERROR" and "G7-12" in finding["domain_ids"]
-                     for finding in findings), f"g7_failed_gate_without_issue:{gate_id}")
-    for finding in failures:
-        linked_failure = any(domain_id in failed_domains for domain_id in finding["domain_ids"])
-        linked_failure = linked_failure or any(
-            (finding["shot_id"], domain_id) in failed_checks for domain_id in finding["domain_ids"]
-        )
-        linked_failure = linked_failure or ("G7-12" in finding["domain_ids"] and bool(failed_gates))
-        _require(linked_failure, f"g7_error_without_failed_check:{finding['issue_id']}")
 
-    covered_statuses = [coverage_by_id[domain_id] for domain_id in SHOT_DOMAIN_IDS]
-    covered_statuses.extend(shot_statuses)
-    if "FAIL" in covered_statuses or "FAIL" in gate_values or "ERROR" in severities:
-        expected_decision = "FAIL"
-    elif (any(status in {"REVIEW_REQUIRED", "OPEN"} for status in covered_statuses)
-          or "REVIEW_REQUIRED" in gate_values or "REVIEW_REQUIRED" in severities):
-        expected_decision = "REVIEW_REQUIRED"
-    else:
-        expected_decision = "PASS"
-    _require(value["decision"] == expected_decision, "g7_decision_coverage_mismatch")
+def validate_scoped_response(response, context, clip, revision, text):
+    """Check cited evidence and outstanding failures, without asserting full coverage."""
+    catalog = _normalize_evidence_catalog(context["evidence_catalog"])
+    rules = {row["id"]: catalog.get("RULE-" + row["id"], {}) for row in context["rule_bindings"]}
+    shots = {str(shot["id"]): shot["time"] for shot in context["shots"]}
+    gates = validate_external_gates(response["external_gates"], catalog)
+    _, failures = validate_findings(response["findings"], clip, revision, text, shots, rules, catalog)
+    if "FAIL" in gates.values():
+        _require(any("G7-12" in item["domain_ids"] for item in failures), "scoped_failed_gate_without_issue")
+    for check in response["issue_checks"]:
+        issue = check["issue_id"]
+        _validate_evidence_refs(check["evidence_refs"], catalog, "scoped_" + issue)
+        if check["decision"] == "FAIL":
+            # Informal issue keys can be outside the finding schema's G7-I-... namespace.
+            target = check.get("finding_id", issue)
+            _require(any(f["issue_id"] == target for f in failures), "scoped_failed_check_without_issue:" + issue)

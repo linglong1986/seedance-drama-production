@@ -1,5 +1,5 @@
 {
-  "manifest_version": "G7-RULE-BINDINGS-1.15",
+  "manifest_version": "G7-RULE-BINDINGS-1.16",
   "coverage_version": "G7-COVERAGE-1.3",
   "required_rule_ids": [
     "director-core",
@@ -19,16 +19,16 @@
     },
     {
       "id": "acting-core",
-      "version": "v9.9-DIRECT",
+      "version": "v9.9.1-DIRECT",
       "path": "direct-core/Acting与表演规范.md",
-      "sha256": "bfe77a58bab8277253a623d4ecd7fe47b7de7298178e6019cc58c9962cf753ab",
+      "sha256": "b85f1533ca4ad38d14a55071bddbeb2b800513c4d858d13418b512d110806131",
       "scope": "Acting objectives, obstacles, tactics, stimuli, observable reactions, and action changes"
     },
     {
       "id": "seedance-unified",
-      "version": "v9.9-DIRECT",
+      "version": "v9.9.1-DIRECT",
       "path": "direct-core/Seedance统一执行规范.md",
-      "sha256": "3921117a3c7e99b13929b68c5ce8fb8cebc889b1b42b03644244da8f62c71bef",
+      "sha256": "53956ff627416b1c8a5730d437bf3bf5e3fa58aedafae6cf424a535c931c903c",
       "scope": "Prompt Writer plus maintained official sd25-pe 0.1.1 integration"
     },
     {

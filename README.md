@@ -35,7 +35,25 @@ python tools/model_prompt.py examples/E04-01/manifest.json examples/E04-01/model
 }
 ```
 
-工具只在指定镜的画面描述里依次找短语，包括镜号同行的动作，跳过发声行、引文和固定音色。移到别镜或同义改写会报 `performance_cue_missing`，顺序颠倒会报 `performance_cue_order`。提醒在 `review` 中列出镜号和短语，批量交付也写入 `model_check.json`，不阻止导出。未登记的动作、否定语义和成片节奏仍需人工复核。已有清单可以不填此项。
+工具只在指定镜的画面描述里依次找短语，包括镜号同行的动作，跳过发声行、引文和固定音色。移到别镜或同义改写会报 `performance_cue_missing`，顺序颠倒会报 `performance_cue_order`。提醒在 `review` 中列出镜号和短语，批量交付也写入 `model_check.json`，不阻止导出。常见的否定写法会提示 `performance_cue_negation`。工具只看文字线索，否定范围、动作动机和成片节奏仍需人工复核。已有清单可以不填此项。
+
+### 关键反应发生在哪一句之后
+
+《合影》有两句相同的提醒。只有第二句说完才换包，用事件 ID 绑定，不靠台词文字猜。以下为可选的清单字段。
+
+```json
+{
+  "performance_triggers": [
+    {"shot_id": "shot-03", "after_dialogue": "D02", "source_cue": "左手接稳身前的提带", "cue": "左手接稳提带"}
+  ]
+}
+```
+
+`source_cue` 在十五栏时间轴查找，省略时沿用送模稿的 `cue`。十五栏按动作起点与实际收声时间核对。精简稿对照发声行顺序及“听完”等线索。动作提前、提示不清或无法唯一定位时交导演复核。仅给确定要等到一句话结束的动作登记，别把抢话、边听边走或半句中的停顿也套进去。
+
+- 给 `dialogue[]` 登记 `kind`（台词、旁白或心声），与 `screen_position` 分开。旧清单省略时，遇到心声或旁白会提醒。角色能否听到仍须对照锁稿。
+- 多镜 DIRECT 送模稿保留“镜号，起止秒，画面”。单镜连续拍摄可省略镜头总时段。用 `text_locks` 保护须逐字保留的约束，例如“无快门声”。
+- 同一份素材清单约束两份稿，按已确认的 `upload_slot` 混合排列图像、音频与视频。检查输出里的 `source_review` 保留上游提醒，`review` 列送模稿提醒。两份都不代表回片通过。
 
 ## 同一句话拍两次
 

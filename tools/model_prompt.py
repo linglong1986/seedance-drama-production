@@ -7,7 +7,8 @@ from collections import Counter
 from pathlib import Path
 
 from direct_dialogue import HEADINGS, NATURAL, QUOTE, TIME_WINDOW, sections_of
-from direct_pipeline import check, digest, load, resolve, subtitle_policy_is_explicit, write
+from direct_performance import trigger_review
+from direct_pipeline import unbound_tags, check, digest, load, resolve, subtitle_policy_is_explicit, write
 
 GUIDE = Path(__file__).resolve().parents[1] / "seedance-prompt-compiler/references/model-prompt.md"
 SHOT_START = re.compile(r"^(?:镜头?\s*|S)(\d+)(?=[，,、：:\s]|$)", re.I)
@@ -17,7 +18,6 @@ PARAM = re.compile(
     r"(?<!\d)(?:9:16|16:9|4:3|3:4|1:1|21:9)(?!\d)|\b\d{3,4}\s*[x×]\s*\d{3,4}"
     r"|\d+\s*(?:fps|帧/秒|帧每秒)|(?:480|720|1080|2160)p\b|\b4k\b"
     r"|(?:画幅|分辨率|帧率|总时长|生成时长|声音开关|generate_audio)\s*[:：=]?", re.I)
-TAG = re.compile(r"@(?:[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|(?:图片?|视频|音频)\d+)|<<<[^<>]+>>>")
 FILES = (("MODEL-GUIDE", "model_guide", "model-prompt.md"),
          ("MODEL-CHECK", "model_check", "model_check.json"),
          ("MODEL-PROMPT", "model_prompt", "model_prompt.txt"))
@@ -81,6 +81,9 @@ def performance_review(cues, visuals):
             required[cue] += 1
             start = body.find(cue, cursor)
             if start >= 0:
+                clause = re.split(r"[。！？；\n]", body[:start])[-1]
+                if re.search(r"(?:没有|并未|不曾|不要|未见|取消|禁止|不再|没能|未能)[^，,]{0,10}$", clause):
+                    review.append(f"performance_cue_negation:{shot_id}:{cue}")
                 cursor = start + len(cue)
             elif body.count(cue) < required[cue]:
                 review.append(f"performance_cue_missing:{shot_id}:{cue}")
@@ -112,7 +115,14 @@ def inspect_pair(data, original, model):
                 current = marker[1]
                 shots.append(current)
                 rest = row[marker.end():].lstrip("，,、：: ")
-                if interval := TIME_WINDOW.match(rest):
+                intervals = list(TIME_WINDOW.finditer(rest))
+                # DIRECT cuts are locked. A single continuous take has no internal cut.
+                if (not intervals and len(data["shots"]) > 1) or (intervals and intervals[0].start() != 0):
+                    errors.append("explicit_shot_time_required:" + current)
+                if len(intervals) > 1:
+                    warnings.append("check_additional_shot_times:" + current)
+                if intervals:
+                    interval = intervals[0]
                     window = [float(i) for i in interval.groups()]
                     pos = len(shots) - 1
                     if pos >= len(data["shots"]) or data["shots"][pos]["time"] != window:
@@ -149,6 +159,8 @@ def inspect_pair(data, original, model):
         by_id = {str(shot["id"]): visuals.get(number, [])
                  for shot, number in zip(data["shots"], src_shots)}
         warnings.extend(performance_review(data["performance_cues"], by_id))
+    if src_shots == dst_shots:
+        warnings.extend(trigger_review(data, model, compact=True))
     if src_speech != dst_speech or len(src_speech) < len(data["dialogue"]):
         errors.append("model_speech_or_delivery_changed")
     voices = [r for r in rows(parts["声音"]) if VOICE.match(r)]
@@ -168,7 +180,7 @@ def inspect_pair(data, original, model):
     spoken = {d["text"] for d in data["dialogue"]}
     if any((m[1] or m[2]) in spoken for m in QUOTE.finditer(prose)):
         errors.append("model_repeats_quoted_speech")
-    if set(TAG.findall(prose)) - set(TAG.findall(parts["参考素材"])):
+    if unbound_tags(data["assets"], model):
         errors.append("model_asset_not_bound")
     for asset in data["assets"]:
         if not re.search(re.escape(asset["reference"]) + r"(?![A-Za-z0-9_])", prose):
@@ -198,7 +210,8 @@ def save_delivery(directory, data, candidate, value, guide):
     """Additional files belong to this run only. The fifteen-column source stays intact."""
     text = (value.strip() if isinstance(value, str) else "") + "\n"
     report = inspect_pair(data, candidate.read_text(encoding="utf-8"), text)
-    report.update(candidate_sha256=digest(candidate),
+    report.update(source_review=load(directory / "check.json")["review_required"],
+                  candidate_sha256=digest(candidate),
                   model_prompt_sha256=hashlib.sha256(text.encode()).hexdigest(),
                   guide_sha256=hashlib.sha256(guide.encode()).hexdigest())
     outputs = [guide, json.dumps(report, ensure_ascii=False, indent=2) + "\n"]
@@ -224,11 +237,13 @@ def main():
     args = parser.parse_args()
     result = check(args.manifest)
     if not result["errors"]:
+        source_review = result["review_required"]
         data = load(args.manifest)
         final = resolve(args.manifest.parent, data["final"])
         result = inspect_pair(data, final.read_text(encoding="utf-8"),
                               args.model_prompt.read_text(encoding="utf-8-sig"))
-        result.update(candidate_sha256=digest(final), model_prompt_sha256=digest(args.model_prompt))
+        result.update(candidate_sha256=digest(final), model_prompt_sha256=digest(args.model_prompt),
+                      source_review=source_review)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return int(bool(result["errors"]))
 

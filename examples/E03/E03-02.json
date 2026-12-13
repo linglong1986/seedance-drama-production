@@ -29,6 +29,7 @@
   "dialogue": [
     {
       "id": "D02",
+      "kind": "台词",
       "speaker": "罗姨",
       "text": "明早你开门。",
       "voice_ref": "温厚的中年女声，普通话",

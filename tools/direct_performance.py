@@ -2,7 +2,8 @@
 import re
 from difflib import unified_diff
 
-from direct_dialogue import CANONICAL, HEADING, NATURAL, QUOTE, SHOT, TIME_WINDOW, sections_of, time_window
+from direct_dialogue import (CANONICAL, HEADING, NATURAL, QUOTE, SHOT, TIME_WINDOW,
+                             align_split_dialogue, dialogue_records, sections_of, time_window)
 
 
 def design_notice(data):
@@ -79,11 +80,73 @@ def performance_diagnostics(text):
     return findings
 
 
+def trigger_review(data, text, *, compact=False):
+    """Compare registered actions with the end of a specific spoken event, not its wording."""
+    triggers = data.get("performance_triggers", [])
+    if not triggers:
+        return []
+    if not isinstance(triggers, list):
+        return ["invalid_performance_triggers"]
+    # The execution track uses explicit action times. Compact text can express
+    # the same relation with row order and a cue such as “听完”.
+    body = text if compact else dict(sections_of(text)).get("动作与对白时间轴", "")
+    visuals, speech_lines = {}, []
+    current = None
+    for number, row in enumerate(body.splitlines()):
+        line = row.strip()
+        if re.match(r"^\S+?固定音色[：:]", line):
+            break
+        match = SHOT.match(line)
+        if match:
+            current = match[1]
+            line = line[match.end():]
+        if NATURAL.search(line):
+            speech_lines.append(number)
+        elif current:
+            visuals.setdefault(current, []).append((number, QUOTE.sub("", line)))
+    speech_text = "\n".join(row for row in body.splitlines() if NATURAL.search(row))
+    spoken = align_split_dialogue(data["dialogue"], dialogue_records(speech_text))
+    ends = {}
+    pos = 0
+    for event, actual in zip(data["dialogue"], spoken):
+        pos += len(actual.get("fragments", [actual]))
+        if (pos <= len(speech_lines) and actual.get("time") and actual["text"] == event["text"]
+                and actual["speaker"] == event["speaker"]):
+            ends[event["id"]] = (speech_lines[pos-1], actual["time"][1])
+    ids = {s["id"]: re.sub(r"^(?:shot[-_ ]?|S|镜)(?=\d+$)", "", str(s["id"]), flags=re.I)
+           for s in data["shots"]}
+    review = []
+    for rule in triggers:
+        if not isinstance(rule, dict) or not all(isinstance(rule.get(k), str) and rule[k].strip()
+                                                 for k in ("cue", "shot_id", "after_dialogue")):
+            review.append("invalid_performance_trigger")
+            continue
+        cue = rule["cue"] if compact else rule.get("source_cue", rule["cue"])
+        shot, event = rule["shot_id"], rule["after_dialogue"]
+        if not isinstance(cue, str) or not cue.strip() or shot not in ids or event not in ends:
+            review.append(f"performance_trigger_unresolved:{shot}:{event}")
+            continue
+        hits = [(n, line) for n, line in visuals.get(ids[shot], []) if cue in line]
+        speech_line, end = ends[event]
+        if len(hits) != 1 or hits[0][1].count(cue) != 1:
+            review.append(f"performance_trigger_unresolved:{shot}:{event}")
+            continue
+        number, line = hits[0]
+        prefix = line.split(cue, 1)[0]
+        timing = time_window(prefix)
+        early = re.search(r"(?:没|未|不曾)(?:开始|说完|听完|结束)|(?:开口|出声|说完|提醒|结束)之?前", prefix)
+        if (early or (timing and timing[0] < end) or number < speech_line
+                or (not timing and not re.search(r"听完|说完|话音落|结束后|声落", prefix))):
+            review.append(f"performance_trigger_requires_review:{shot}:{event}:{cue}")
+    return review
+
+
 def performance_changes(before, after):
     """Separate non-blocking text changes from locked speaker, words and timing."""
     def tracks(text):
         tasks = dict(sections_of(text)).get("角色表演任务", "")
         result = {"delivery": [], "timeline_context": [], "acting_tasks": tasks.strip().splitlines()}
+        result["sound"] = dict(sections_of(text)).get("声音", "").strip().splitlines()
         for shot, _, line, speech in timeline_rows(text):
             if speech:
                 # Keep every fragment, even when the locked dialogue comparison joins them.

@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 from direct_dialogue import HEADINGS, QUOTE, align_split_dialogue, dialogue_records, dialogue_diagnostics, sections_of, shots_of
-from direct_performance import design_notice, performance_diagnostics
+from direct_performance import design_notice, performance_diagnostics, trigger_review
 from episode_rhythm import episode_id_for_clip, read_plan
 
 VERSION = "v9.9-DIRECT"
@@ -45,6 +45,20 @@ def declares_crosscut_voice_bridge(text, speaker, dialogue_text):
     return any(speaker in line and re.search(bridge_terms, line) for line in relevant_lines)
 
 
+ASSET_TAG = re.compile(r"@(?:[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|(?:图片?|视频|音频)\d+)|<<<[^<>]+>>>")
+
+
+def unbound_tags(assets, text):
+    from direct_dialogue import NATURAL
+    allowed = {tag for item in assets for tag in ASSET_TAG.findall(item["reference"])}
+    # A spoken account name is not an upload. Keep tags in delivery instructions.
+    tags = set()
+    for line in text.splitlines():
+        speech = NATURAL.search(line)
+        tags.update(ASSET_TAG.findall(line[:speech.start("text")] if speech else line))
+    return sorted(tags - allowed)
+
+
 def subtitle_policy_is_explicit(text):
     """Recognize clear equivalent wording for a clean, text-free generated frame."""
     normalized = re.sub(r"\s+", "", text)
@@ -62,6 +76,9 @@ def subtitle_policy_is_explicit(text):
         no_name_straps = re.search(r"(?:或|和|及)(?:任何)?(?:人名条|姓名条|人物字幕条)", normalized)
     contradictory_overlay = re.search(
         r"(?:但|却|仍|同时)(?:生成|显示|出现).{0,8}(?:叠字|文字叠加|额外文字|字幕|人名条)", normalized)
+    for match in re.finditer(r"(?:生成|显示|加上|添加|加入|叠加|出现)(?:对白字幕|字幕|额外叠字|叠字|人名条|姓名条)", normalized):
+        if not re.search(r"(?:不|无|勿|别|禁止|不要|不得|无需|不能|避免|不再|不应)$", normalized[:match.start()]):
+            return False
     return bool(no_subtitles and (no_overlays or no_text) and (no_name_straps or no_text)
                 and not contradictory_overlay)
 
@@ -116,6 +133,9 @@ def check(manifest):
             bindings[str(path)] = actual
             if actual != item["sha256"]:
                 errors.append({"code": "source_or_protection_hash_changed", "path": str(path)})
+            elif "line_range" in item:
+                from direct_runtime import read_bound
+                read_bound(base, item)
         plan = read_plan(manifest, data)
         if plan:
             result["episode_beats"] = {"sha256": plan["sha256"], "scope": plan["scope"],
@@ -143,6 +163,9 @@ def check(manifest):
             review.append({"code": "quoted_dialogue_outside_timeline_requires_review"})
         review.extend(dialogue_diagnostics(text))
         review.extend(performance_diagnostics(text))
+        for warning in trigger_review(data, text):
+            code, _, detail = warning.partition(":")
+            review.append({"code": code, "detail": detail})
         if notice := design_notice(data):
             review.append(notice)
         if len(actual_dialogue) != len(data["dialogue"]):
@@ -153,9 +176,18 @@ def check(manifest):
         for expected, actual in zip(data["dialogue"], actual_dialogue):
             for key in ("speaker", "text", "voice_ref", "screen_position"):
                 if key not in actual:
-                    review.append({"code": "dialogue_format_unresolved", "id": expected["id"], "field": key})
+                    target = errors if expected.get("kind") and key in ("voice_ref", "screen_position") else review
+                    target.append({"code": "dialogue_format_unresolved", "id": expected["id"], "field": key})
                 elif actual[key] != expected[key]:
                     errors.append({"code": "dialogue_contract_changed", "id": expected["id"], "field": key})
+            # Legacy manifests may describe a voice-over without locking its kind.
+            kind = expected.get("kind")
+            if kind is not None and kind not in ("台词", "心声", "旁白"):
+                raise ValueError("invalid_dialogue_kind:" + expected["id"])
+            if kind and actual.get("kind") != kind:
+                errors.append({"code": "dialogue_contract_changed", "id": expected["id"], "field": "kind"})
+            elif not actual.get("kind") or (not kind and actual["kind"] != "台词"):
+                review.append({"code": "dialogue_kind_unresolved", "id": expected["id"]})
             mode = expected.get("time_mode", "window")
             if mode not in ("window", "exact"):
                 raise ValueError("invalid_dialogue_time_mode:" + expected["id"])
@@ -222,6 +254,8 @@ def check(manifest):
                 (errors if outcome["status"] == "FAIL" else review).append({"code": "fov_cross_file_" + outcome["status"].lower()})
         else:
             result["fov_comparison"] = {"status": "NOT_RUN"}
+        for tag in unbound_tags(data["assets"], text):
+            errors.append({"code": "asset_not_bound", "reference": tag})
         check_assets(data, base, sections.get("参考素材", ""), errors, review, bindings)
         for side in ("in", "out"):
             if not data["continuity"].get(side):
@@ -295,11 +329,30 @@ def check_assets(data, base, text, errors, review, bindings):
         ordered = sorted(characters, key=lambda item: item["upload_slot"])
         if pairs != [(item["owner"], item["reference"]) for item in ordered]:
             errors.append({"code": "character_upload_order_changed"})
+    positions = []
     for item in assets:
-        if item.get("kind", "character") != "character" and item["reference"] not in text:
+        ref = item["reference"]
+        hits = list(re.finditer(re.escape(ref) + r"(?![A-Za-z0-9_.-])", text))
+        if not hits:
             errors.append({"code": "asset_identity_missing", "id": item["id"]})
+        else:
+            positions.append((hits[0].start(), item.get("upload_slot")))
+        if item.get("kind", "character") != "character":
+            for hit in hits:
+                prefix = text[text.rfind("\n", 0, hit.start()) + 1:hit.start()].strip()
+                owner = re.fullmatch(r"(.+?)(音色|声音|音频|视频|场景|道具)(?:参考)?[：:]", prefix)
+                if owner and ((item.get("kind") == "audio" and owner[2] == "视频")
+                              or (item.get("kind") == "video" and owner[2] in ("音色", "声音", "音频"))):
+                    errors.append({"code": "asset_kind_changed", "id": item["id"]})
+                if owner and item.get("owner") and owner[1] != item["owner"]:
+                    errors.append({"code": "asset_wrong_binding", "id": item["id"]})
+                elif not owner and item.get("owner"):
+                    review.append({"code": "asset_pair_format_unresolved", "id": item["id"]})
         if item.get("mapping_status") != "CONFIRMED" or "upload_slot" not in item:
             review.append({"code": "asset_upload_mapping_open", "id": item["id"]})
+    if len(positions) == len(slots) == len(assets) and all(type(s) is int for s in slots):
+        if [s for _, s in sorted(positions)] != sorted(slots):
+            errors.append({"code": "asset_upload_order_changed"})
     if assets and not data.get("asset_index"):
         review.append({"code": "asset_authoritative_index_open"})
     if data.get("asset_index"):
@@ -315,7 +368,8 @@ def check_assets(data, base, text, errors, review, bindings):
             errors.append({"code": "asset_index_duplicate_id"})
         for item in assets:
             approved = by_id.get(item["id"], {})
-            if any(approved.get(key) != item.get(key) for key in ("owner", "reference", "upload_slot")):
+            if (any(approved.get(key) != item.get(key) for key in ("owner", "reference", "upload_slot"))
+                    or approved.get("kind", "character") != item.get("kind", "character")):
                 errors.append({"code": "asset_index_binding_mismatch", "id": item["id"]})
 
 

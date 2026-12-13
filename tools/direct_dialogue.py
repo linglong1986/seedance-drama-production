@@ -40,7 +40,7 @@ def align_split_dialogue(expected, actual):
         end = pos
         fragments = [part]
         while (part and rest.startswith(part) and rest != part and end < len(actual)
-               and all(actual[end].get(k) == first.get(k) for k in ("speaker", "time", "screen_position", "voice_ref"))
+               and all(actual[end].get(k) == first.get(k) for k in ("speaker", "time", "screen_position", "voice_ref", "kind"))
                and first.get("time") is not None and first.get("speaker") == lock.get("speaker")):
             rest = rest[len(part):].lstrip(" \t　")
             part = actual[end]["text"]
@@ -83,7 +83,7 @@ def dialogue_records(text):
             quoted = QUOTE.match(raw)
             raw = (quoted.group(1) if quoted.group(1) is not None else quoted.group(2)) if quoted else raw
             delivery = natural['delivery']
-            record = {'text': raw, 'speaker': natural['speaker'], 'delivery': delivery,
+            record = {'text': raw, 'speaker': natural['speaker'], 'delivery': delivery, 'kind': natural['kind'],
                       'count': '1', 'order': str(len(records) + 1)}
             if quoted and natural['text'].strip()[quoted.end():].strip():
                 record['trailing_description'] = natural['text'].strip()[quoted.end():].strip()
@@ -116,7 +116,7 @@ def dialogue_records(text):
             raw = match.group(1) if match.group(1) is not None else match.group(2)
             record = {'text': raw, 'speaker': None}
             if canonical:
-                record.update(canonical.groupdict())
+                record.update(canonical.groupdict(), kind="台词")
             elif match.group(2) is not None and '=' in raw:
                 fields = dict(item.split('=', 1) for item in raw.split('|') if '=' in item)
                 record.update(fields)

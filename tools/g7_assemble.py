@@ -6,13 +6,17 @@ import json
 import re
 import tempfile
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
+
+from g7_recheck import revision_context
 
 import g7_review_pack as pack
 from g7_revision import decode, issue_groups, prepare, review_scope, compare
 
 
-def inherited_text(archive, row):
+@contextmanager
+def inherited_candidate(archive, row):
     """Follow a binding into prior frozen packages only when its text is needed."""
     chain = row.get("archives", [])
     streams = []
@@ -24,10 +28,31 @@ def inherited_text(archive, row):
         data = archive.read(row["member"])
         if hashlib.sha256(data).hexdigest() != row["sha256"]:
             raise ValueError("inherited candidate binding mismatch: " + row["clip_id"])
-        return decode(data)
+        yield archive, decode(data)
     finally:
         for stream in reversed(streams):
             stream.close()
+
+
+def check_revision(base, row, path, candidate, binding, args, stage, include):
+    """Both assembly routes check the same baseline, candidate bytes and locked events."""
+    clip, sha = row["clip_id"], binding["candidate_sha256"]
+    if not candidate.strip() or row["revision"] == args.revision:
+        raise ValueError(f"empty candidate or reused revision: {clip}")
+    with inherited_candidate(base, row) as (origin, old):
+        if "【动作与对白时间轴】" in old:
+            # A revision cannot silently change locked speech or drop the timeline.
+            comparison = compare(old, candidate, allow_silent=True)
+            if comparison["differences"]:
+                raise ValueError(f"locked dialogue changed: {clip}")
+            if comparison["performance_changes"]:
+                changes = stage / f"{clip}.performance.json"
+                changes.write_text(json.dumps(comparison["performance_changes"], ensure_ascii=False, indent=2),
+                                   encoding="utf-8")
+                include(changes, "修订资料/表演变化/" + changes.name, "diff", clip + " 表演相关文字变化，需复核")
+        binding["review_context_required"] = revision_context(
+            origin, row, old, path, sha, args, stage, include)
+    return old
 
 
 def assemble_revision(args):
@@ -49,6 +74,8 @@ def assemble_revision(args):
     selected = set(by_clip) if scope == "FULL_G7" else set(findings) | set(args.impact_clip)
     if not selected or (set(args.impact_clip) | selected) - by_clip.keys():
         raise ValueError("empty scope or unknown impacted Clip")
+    if any(item[0] not in selected for item in getattr(args, "gate_evidence", [])):
+        raise ValueError("gate evidence refers to an unselected Clip")
     if not args.candidates.is_dir():
         raise ValueError("candidate directory required")
     paths = {}
@@ -91,6 +118,9 @@ def assemble_revision(args):
     current, unchanged = [], []
     manual = [f"# {episode} {args.revision}", "G7=NOT_RUN", f"review_scope={scope}",
               "原报告、逐条处置、差异和补充证据见清单。外部实证缺失的门禁保持 OPEN。",
+              "DIRECT 修订以本轮依据目录下的 review_context.json 为准。按目录 ID 引用，文本带行号。"
+              "旧版送模稿、后期说明与回片不能证明本轮。定向 FAIL 须附同编号 ERROR 问题，"
+              "旧编号不符合格式时用 finding_id 引用正式编号。门禁 FAIL 须附 G7-12 错误。",
               "旧包 episode_rhythm.json 仅对应原版。按本轮范围、播序与新稿复核受影响的节奏、反应与无词段。"]
     if scope == "SCOPED_G7":
         manual.append("按 schemas/g7_scoped_response.schema.json 回填。仅复审索引 issue_ids 及关联影响。完整 Clip 供定位。跨 Clip 接缝见补充证据。")
@@ -106,25 +136,13 @@ def assemble_revision(args):
             raw = path.read_bytes()
             candidate = decode(raw)
             sha = hashlib.sha256(raw).hexdigest()
-            if not candidate.strip() or row["revision"] == args.revision:
-                raise ValueError(f"empty candidate or reused revision: {clip}")
             if any(d.get("revised_candidate_sha256") is not None and str(d["revised_candidate_sha256"]).lower() != sha for d in decisions if d["clip_id"] == clip):
                 raise ValueError(f"disposition candidate binding mismatch: {clip}")
             member = f"候选/{clip}/{args.revision}/正式执行词.txt"
             include(path, member, "candidate", clip + " 修订执行词", sha)
             current.append(dict(clip_id=clip, revision=args.revision, candidate_sha256=sha,
                                 issue_ids=[item["issue_id"] for item in findings.get(clip, [])]))
-            old = inherited_text(base, row)
-            if "【动作与对白时间轴】" in old:
-                # A revision cannot silently change locked speech or drop the timeline.
-                comparison = compare(old, candidate, allow_silent=True)
-                if comparison["differences"]:
-                    raise ValueError(f"locked dialogue changed: {clip}")
-                if comparison["performance_changes"]:
-                    changes = stage / f"{clip}.performance.json"
-                    changes.write_text(json.dumps(comparison["performance_changes"], ensure_ascii=False, indent=2),
-                                       encoding="utf-8")
-                    include(changes, "修订资料/表演变化/" + changes.name, "diff", clip + " 表演相关文字变化，需复核")
+            old = check_revision(base, row, path, candidate, current[-1], args, stage, include)
             diff = stage / f"{clip}.diff"
             diff.write_text("\n".join(difflib.unified_diff(old.splitlines(), candidate.splitlines(),
                             fromfile=f"{clip}/{row['revision']}", tofile=f"{clip}/{args.revision}", lineterm="")), encoding="utf-8")

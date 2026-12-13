@@ -4,10 +4,11 @@ import hashlib
 import json
 import re
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
-from direct_dialogue import TIME_WINDOW, align_split_dialogue
+from direct_dialogue import sections_of, NATURAL, TIME_WINDOW, align_split_dialogue
 from direct_performance import performance_changes
 import g7_review_pack
 
@@ -95,7 +96,7 @@ def inspect_archive(archive):
     return members, candidates, sorted(missing)
 
 
-INDEX_VERSION = 3
+INDEX_VERSION = 4
 
 
 def index_digest(index):
@@ -145,7 +146,11 @@ def prepare(package, response, cached_path=None):
             candidate = candidates.get(key)
             if not candidate or str(wrapper["candidate_sha256"]).lower() != members[candidate[0]]:
                 raise ValueError(f"report binding mismatch: {key}")
-        for finding in wrapper["response"]["findings"]:
+        for ordinal, finding in enumerate(wrapper["response"]["findings"], 1):
+            if validation == "INFORMAL_FINDINGS" and not finding.get("issue_id"):
+                # Stable over whitespace-only report rewrites. Preserve the original report unchanged.
+                raw = json.dumps([ordinal, finding], sort_keys=True, ensure_ascii=False).encode()
+                finding = {**finding, "issue_id": "G7-I-LOCAL-" + hashlib.sha256(raw).hexdigest()[:16]}
             clip = finding.get("clip_id", wrapper.get("clip_id"))
             rev = finding.get("revision", wrapper.get("revision"))
             candidate = candidates.get((clip, rev))
@@ -206,13 +211,17 @@ def timeline(text):
         # Scope this fast comparison to explicitly timed speech rows. Unknown
         # speech formats are reported with their line number for source review.
         speech = re.search(r"[：:]\s*(?=[{｛“「『\"])|(?=[{｛])", line)
-        prefix = line[:speech.start()] if speech else line
+        natural = NATURAL.search(line)
+        prefix = line[:natural.start()] if natural else line[:speech.start()] if speech else line
         windows = list(TIME_WINDOW.finditer(prefix))
         if windows:
             current_time = [float(windows[-1][1]), float(windows[-1][2])]
         if not speech:
-            if re.search(r"(?:台词|心声|旁白)[（(].*?[）)]\s*[：:]", line):
-                raise ValueError(f"quote the dialogue explicitly at line {line_no}: {line}")
+            if natural:
+                if current_time is None or re.search(r"[「『“”」』\"{}｛｝]", natural["text"]):
+                    raise ValueError(f"ambiguous dialogue at line {line_no}: {line}")
+                records.append({"line": line_no, "speaker": natural["speaker"], "text": natural["text"].strip(),
+                                "time": current_time, "kind": natural["kind"]})
             continue
         if current_time is None:
             raise ValueError(f"missing dialogue time at line {line_no}: {line}")
@@ -231,7 +240,8 @@ def timeline(text):
         if re.search(r"[{｛]|[：:]\s*[“「『\"]", spoken[utterance.end():]):
             raise ValueError(f"ambiguous additional dialogue at line {line_no}: {line}")
         records.append({"line": line_no, "speaker": voice[1], "text": utterance[1] or utterance[2],
-                        "time": current_time})
+                        "time": current_time, "kind": natural["kind"] if natural else
+                        ("心声" if "心声" in prefix or "内心" in prefix else "旁白" if "旁白" in prefix else "台词")})
     return records
 
 
@@ -245,8 +255,15 @@ def compare(before, after, *, allow_silent=False):
     for index in range(max(len(baseline), len(revision))):
         old = baseline[index] if index < len(baseline) else None
         new = revision[index] if index < len(revision) else None
-        if not old or not new or any(old[k] != new[k] for k in ("speaker", "text", "time")):
+        if not old or not new or any(old[k] != new[k] for k in ("speaker", "text", "time", "kind")):
             differences.append({"utterance": index + 1, "before": old, "after": new})
+
+    def profiles(text):
+        return sorted(re.findall(r"^\s*([^\s：:]+?)固定音色[：:][ \t]*(.+?)\s*$",
+                                 dict(sections_of(text)).get("声音", ""), re.M))
+    old_profiles, new_profiles = profiles(before), profiles(after)
+    if old_profiles and old_profiles != new_profiles:
+        differences.append({"field": "fixed_voice", "before": old_profiles, "after": new_profiles})
     return {"original_count": len(baseline), "revised_count": count, "differences": differences,
             "performance_changes": performance_changes(before, after)}
 
@@ -299,7 +316,7 @@ def revision_spec(root, index, revision, destination, scope=None, impact_clips=(
         raise ValueError("one delivery tree must cover one episode")
     manual = root / "g7_input_manual.txt"
     manual_text = decode(manual.read_bytes())
-    candidates = set()
+    candidates = {}
     bindings = []
     parent_member = None
     purposes = {"依据": "修订所用锁稿、专业规则与历史依据", "原始材料": "冻结外审输入及意见原件",
@@ -330,16 +347,45 @@ def revision_spec(root, index, revision, destination, scope=None, impact_clips=(
             candidate = decode(path.read_bytes()).strip()
             if not candidate or candidate not in manual_text:
                 raise ValueError(f"root manual does not include frozen text for {clip}")
-            candidates.add(clip)
+            candidates[clip] = path
             arc = f"候选/{clip}/{revision}/正式执行词.txt"
             bindings.append(dict(clip_id=clip, revision=revision, candidate_sha256=g7_review_pack.sha256(path),
                                  issue_ids=[item["issue_id"] for item in issue_groups(index).get(clip, [])]))
             purpose, kind = f"{clip} 修订版执行词", "revised_candidate"
-        if path.suffix.lower() == ".zip" and g7_review_pack.sha256(path) == index["zip_sha256"]:
+        sha = g7_review_pack.sha256(path)
+        if path.suffix.lower() == ".zip" and sha == index["zip_sha256"]:
             parent_member = arc
-        files.append(dict(source=str(path), archive_path=arc, kind=kind, purpose=purpose, required=True))
-    if candidates != selected:
-        raise ValueError("missing frozen candidate(s): " + ", ".join(sorted(selected - candidates)))
+            baseline = path
+        files.append(dict(source=str(path), archive_path=arc, kind=kind, purpose=purpose, required=True, sha256=sha))
+    if candidates.keys() != selected:
+        raise ValueError("missing frozen candidate(s): " + ", ".join(sorted(selected - candidates.keys())))
+    if parent_member:
+        from g7_assemble import check_revision
+        by_clip = {row["clip_id"]: row for row in rows}
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        inputs = destination.with_name(destination.name + ".inputs")
+        if inputs.exists() or destination.exists():
+            raise ValueError("select a new destination for this frozen spec")
+        with tempfile.TemporaryDirectory(dir=destination.parent) as tmp, zipfile.ZipFile(baseline) as base:
+            stage = Path(tmp) / "inputs"
+            stage.mkdir()
+
+            def include(source, member, kind, purpose, digest=None):
+                target = inputs / source.relative_to(stage)
+                files.append(dict(source=str(target), archive_path=member, kind=kind, purpose=purpose,
+                                  required=True, sha256=digest or g7_review_pack.sha256(source)))
+
+            for binding in bindings:
+                clip = binding["clip_id"]
+                path = candidates[clip]
+                check_revision(base, by_clip[clip], path, decode(path.read_bytes()), binding,
+                               argparse.Namespace(revision=revision), stage, include)
+                if scope == "SCOPED_G7" and not binding["review_context_required"]:
+                    raise ValueError("scoped review requires a DIRECT manifest: " + clip)
+            stage.rename(inputs)
+    elif (scope == "SCOPED_G7" or any("【动作与对白时间轴】" in decode(p.read_bytes()) for p in candidates.values())
+          or any(name.endswith("/manifest.json") for name in index.get("member_sha256", {}))):
+        raise ValueError("include the indexed baseline ZIP to recheck DIRECT revisions")
     unchanged = []
     for row in rows:
         if row["clip_id"] not in selected:
@@ -385,6 +431,8 @@ def main():
     assemble.add_argument("--scope", choices=("SCOPED_G7", "FULL_G7"))
     assemble.add_argument("--impact-clip", action="append", default=[])
     assemble.add_argument("--evidence", type=Path, action="append", default=[])
+    assemble.add_argument("--gate-evidence", nargs=4, metavar=("CLIP", "ID", "KIND", "FILE"),
+                          action="append", default=[], help="bind typed evidence to this revision of one Clip")
     p.add_argument("--tasks-dir", type=Path, help="write per-Clip findings and original frozen text")
     args = parser.parse_args()
     if args.action == "assemble":

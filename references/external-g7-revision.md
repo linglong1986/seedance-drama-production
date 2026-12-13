@@ -27,8 +27,8 @@
 | 值 | 已核项目 | 仍需确认 |
 | --- | --- | --- |
 | FULL_CROSS_CHECKED | 全审 schema、整集候选、规则哈希、总裁决、逐镜覆盖和外部证据引用 | 语义和实际媒体 |
-| SCHEMA_AND_BINDINGS_ONLY | 全审 schema、候选、规则及集级裁决 | 缺少同版 review_context 的历史包或复审包，逐镜和证据须另核 |
-| SCOPED_SCHEMA_AND_BINDINGS | 定向 schema、在审候选、重复编号及索引中已声明的问题集合 | 问题实质、证据、接缝和未决门禁。旧索引缺少 issue_ids 时另核范围 |
+| SCHEMA_AND_BINDINGS_ONLY | 全审 schema、候选、规则及集级裁决 | 缺少同版 review_context 的历史包，逐镜和证据须另核 |
+| SCOPED_SCHEMA_AND_BINDINGS | 定向 schema、候选、已声明的问题集合、本轮证据定位、门禁所需证据种类及 FAIL 对应问题 | 问题实质、证据内容、接缝和未决门禁。旧索引缺少 issue_ids 时另核范围 |
 | INFORMAL_FINDINGS | 只有非空 findings 列表的意见资料，按原文建索引 | 非正式裁决。身份和授权依据须另核，不能据此宣称审查通过 |
 
 保留原报告。正式全审或定向响应不得改装成简化意见来规避失败项。旧版索引用新路径重新建立。任务单包含冻结原文、允许的修改范围、证据、回归要求和定位歧义。相同工作目录可继续使用。请在候选 Skill 根目录运行（Python 3.11+）。
@@ -42,20 +42,28 @@ python tools/g7_revision.py assemble 原包.zip 报告.json 执行词 逐条问�
 
 `执行词` 目录接受 `<Clip>.txt` 或 `<Clip>/执行词.txt`。处置文件是 JSON 数组，每条需含 `clip_id`、`issue_id`、`status`、`disposition`，可提供 `revised_candidate_sha256` 绑定实际稿件。将本轮实际核验、必要接缝及新增依据通过可重复的 `--evidence` 参数纳入。一个输出目录对应一次冻结版本。
 
-`assemble` 对含标准时间轴的底稿自动复核说话人、原文及发声窗，差异会中止打包。旧稿不含该栏时需按来源单独核对。工具核验原 ZIP、报告和逐条处置，自动生成输入、逐 Clip 差异、范围与版本索引。使用 `--index` 时核对 ZIP、报告、索引内容哈希及索引格式版本；匹配即可复用已核验的成员清单。原包按原字节嵌入一次以供追溯。SCOPED_G7 只提交问题所在 Clip 及实际影响的其他 Clip；附加接缝涉及其他 Clip 时用 `--impact-clip E58-02` 并提供其稿件。其余 Clip 在索引中携带版本、哈希及原包内的路径。FULL_G7 要求全套候选。等级有歧义时显式传入已批准的 `--scope`，报告要求 FULL_G7 时保持完整范围。机械核验与缺少实证的门禁分别记录。
+重导 DIRECT 包前核对运行目录的冻结校验和、候选、审核输入、检查记录、绑定清单和证据目录。文件丢失或不符时从原冻结归档恢复，勿按改动后的文件重算旧校验和。修订另建版本。
+
+`assemble` 对含标准时间轴的底稿自动复核说话人、原文、发声类型、固定音色及发声窗，差异会中止打包。完整 DIRECT 稿须有上版清单。按原包内绑定的依据重跑 DIRECT 检查，重新生成同版逐镜与证据目录。旧版回片、送模稿和后期说明不能直接继承为新版证据。外部门禁重置为 OPEN。
+
+普通 `--evidence` 用于补充阅读。可引用的门禁材料按本版 Clip 单独绑定，重复使用 `--gate-evidence CLIP ID KIND FILE`，例如 `--gate-evidence E58-01 ENTRY generation_entry_capture 入口核对.md`。文本引用 `ENTRY#L1`，二进制按 ID 引用。证据种类依 `schemas/g7_coverage.json`。工具检查绑定与定位，内容和版本适用性由外审确认。
+
+定向报告须有同版 `review_context.json`。每条 FAIL 在 findings 中保留同编号的 ERROR 问题。原编号不符合正式问题格式时，在对应 issue_checks 项内用 `finding_id` 指向正式编号。门禁 FAIL 须有 G7-12 的 ERROR 问题。无同版目录的旧报告可作为非正式意见另行登记，不能据此认定复审通过。
+
+旧稿不含该栏时需按来源单独核对。工具核验原 ZIP、报告和逐条处置，自动生成输入、逐 Clip 差异、范围与版本索引。使用 `--index` 时核对 ZIP、报告、索引内容哈希及索引格式版本；匹配即可复用已核验的成员清单。原包按原字节嵌入一次以供追溯。SCOPED_G7 只提交问题所在 Clip 及实际影响的其他 Clip；附加接缝涉及其他 Clip 时用 `--impact-clip E58-02` 并提供其稿件。其余 Clip 在索引中携带版本、哈希及原包内的路径。FULL_G7 要求全套候选。等级有歧义时显式传入已批准的 `--scope`，报告要求 FULL_G7 时保持完整范围。机械核验与缺少实证的门禁分别记录。
 
 按 `00_审查入口.md` 指向的 schema 回填。定向复审逐条记录 issue_id 的独立结论、证据、实际受影响的检查和外部门禁，待修事项进入 findings。收到下一轮外审结果后可将上轮输出 ZIP 直接交给 `prepare`。
 
-已有完整根 manual 和修订目录时，也可保留清单工作流。
+已有完整根 manual 和修订目录时，也可保留清单工作流。DIRECT 修订或定向复审须将已建索引的原始 ZIP 放入修订目录，例如 `原始材料/上轮冻结包.zip`。工具按同一基线复查修订稿，并在清单旁生成同名 `.inputs` 目录。导出前保留该目录与清单，勿更改已核文件。
 
 ```sh
 python tools/g7_revision.py spec 修订目录 work/意见索引.json R2 work/package-spec.json
 python tools/g7_review_pack.py work/package-spec.json
 ```
 
-`dialogue` 对照时间轴内显式标时、带引号或花括号的对白，按顺序比较说话人、原文和时间窗，差异给出双方行号。兼容历史稿在台词后写听者反应的格式。静默 Clip、其他发声格式、声源和固定音色按已绑定 manifest 与锁稿核验。校验失败时修正对应差异并重跑受影响项目。沿用已验证的索引和集级导出器，各集只编写本集的实质修订内容。
+`dialogue` 对照时间轴内显式标时的对白，支持带引号、花括号及角色标记清楚的无引号台词。按顺序比较说话人、原文、发声类型和时间窗，台词差异给出双方行号。兼容历史稿在台词后写听者反应的格式。静默 Clip、其他发声格式、声源和固定音色按已绑定 manifest 与锁稿核验。校验失败时修正对应差异并重跑受影响项目。沿用已验证的索引和集级导出器，各集只编写本集的实质修订内容。
 
-在标准十五栏稿中，`differences` 只对照说话人、原文与时间。`performance_changes` 分列台词前的声源及语气提示 `delivery`、动作与镜头行 `timeline_context`、表演任务 `acting_tasks` 的文字差异。动作行与旧格式混排行可能包含其他信息，结合逐行 diff 和原稿核读。这些差异不自动判错，也不授予变更权限。`assemble` 在有变化时另存 `修订资料/表演变化/<Clip>.performance.json`。有新回片才可复验实际效果。
+在标准十五栏稿中，`differences` 还对照已有的固定音色定义。`performance_changes` 分列台词前的声源及语气提示 `delivery`、动作与镜头行 `timeline_context`、表演任务 `acting_tasks` 与声音栏 `sound` 的文字差异。动作行与旧格式混排行可能包含其他信息，结合逐行 diff 和原稿核读。这些差异不自动判错，也不授予变更权限。`assemble` 在有变化时另存 `修订资料/表演变化/<Clip>.performance.json`。有新回片才可复验实际效果。
 
 `issues` 按 Clip 汇总索引中的原始意见，保留编号、原文、最低修复目标和命中行。默认一次输出所有意见，`--clip` 用于定位当前 Clip。
 

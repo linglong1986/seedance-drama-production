@@ -28,6 +28,12 @@ class PhoneViewTests(unittest.TestCase):
             authored = {"execution_prompt": "S01 左前方只见背壳。S02 办公室时佑持机接文件。",
                         "postproduction_notes": "S01 7.2秒 B 新花照与收件人淡出。S02 C 用旧照及原回复。"}
             final.write_text(runtime.creation_outputs(json.dumps(authored), run), encoding="utf-8")
+            sha = runtime.direct.digest(final)
+            (run / "final_prompt.txt").write_bytes(final.read_bytes())
+            runtime.direct.write(run / "check.json", {"bindings": {"final": sha}, "deterministic_pass": True})
+            runtime.direct.write(run / "review_context.json", {"candidate_sha256": sha})
+            packet = "\n冻结候选正式执行词\n" + authored["execution_prompt"] + "\n"
+            runtime.freeze_review_files(run, packet)
             catalog = runtime.build_evidence_catalog([], [], [], final, run / "check.json")
             self.assertIn("POSTPRODUCTION-NOTES", {row["id"] for row in catalog})
             package = runtime.export_external_review_package(args, run, final, packet, runtime.direct.digest(final))

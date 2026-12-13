@@ -14,6 +14,7 @@
   "dialogue": [
     {
       "id": "D01",
+      "kind": "台词",
       "speaker": "陈雨",
       "text": "等一下。",
       "voice_ref": "清亮的青年女声，普通话",

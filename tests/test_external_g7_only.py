@@ -36,9 +36,13 @@ class ExternalG7OnlyTests(unittest.TestCase):
             run_id = hashlib.sha256((clip + "\0E99-R1").encode()).hexdigest()[:20]
             directory = root / "runs" / run_id
             directory.mkdir(parents=True)
-            packet = clip + " review input"
-            (directory / "g7_input_manual.txt").write_text(packet, encoding="utf-8")
-            direct_pipeline.write(directory / "check.json", {})
+            packet = clip + " review input\n冻结候选正式执行词\n" + clip + " frozen\n"
+            sha = direct_pipeline.digest(final)
+            (directory / "final_prompt.txt").write_bytes(final.read_bytes())
+            direct_pipeline.write(directory / "check.json", {"bindings": {"final": sha}, "deterministic_pass": True})
+            direct_pipeline.write(directory / "loaded_bindings.json", {})
+            direct_pipeline.write(directory / "review_context.json", {"candidate_sha256": sha})
+            direct_runtime.freeze_review_files(directory, packet)
             manifests.append(manifest)
             rows.append((directory, final, packet))
         result = direct_pipeline.dispatch(SimpleNamespace(

@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from g7_validation import validate_g7_response
+from g7_validation import validate_g7_response, validate_scoped_response
 
 
 def check_schema(archive, report, scoped):
@@ -81,27 +81,35 @@ def validate_report(archive, report, members, candidates, index):
         for finding in response["findings"]:
             if (finding["clip_id"], finding["revision"]) != key:
                 raise ValueError(f"finding binding mismatch: {key}")
+        context_path = f"依据/{clip}/{revision}/review_context.json"
+        ctx = None
+        if context_path in members:
+            ctx = json.loads(archive.read(context_path))
+            # Revised DIRECT catalogs use archive paths. Older runs record local source paths.
+            if (ctx["candidate_sha256"] != members[path]
+                    or any(m["sha256"] not in member_digests for m in ctx["evidence_catalog"])
+                    or (ctx.get("archive_paths") and any(members.get(m["path"]) != m["sha256"]
+                                                        for m in ctx["evidence_catalog"]))
+                    or not any(m["id"] == "CANDIDATE-FINAL" and m["sha256"] == members[path]
+                               for m in ctx["evidence_catalog"])):
+                raise ValueError(f"unbound review evidence: {key}")
+        elif by_key.get(key, {}).get("review_context_required"):
+            raise ValueError(f"missing review context: {key}")
         if scoped:
             ids = [item["issue_id"] for item in response["issue_checks"]]
             expected = by_key.get(key, {}).get("issue_ids")
             if len(ids) != len(set(ids)) or (expected is not None and set(ids) != set(expected)):
                 raise ValueError(f"scoped issue coverage mismatch: {key}")
-            gates = [item["gate_id"] for item in response["external_gates"]]
-            if any(g["status"] in {"PASS", "FAIL"} and not g["evidence_refs"] for g in response["external_gates"]):
-                raise ValueError(f"scoped gate decision without evidence: {key}")
-            if len(gates) != len(set(gates)):
-                raise ValueError(f"duplicate scoped gate: {key}")
+            if ctx is None:
+                raise ValueError(f"scoped report requires same-version review context: {key}")
+            check_rules(archive, ctx, members)
+            validate_scoped_response(response, ctx, clip, revision, text)
             continue
 
         decisions.add(response["decision"])
         if any(response[k] != report[k] for k in ("rule_bindings", "ruleset_sha256", "coverage_version")):
             raise ValueError(f"inconsistent episode and Clip rule bindings: {key}")
-        context_path = f"依据/{clip}/{revision}/review_context.json"
-        if context_path in members:
-            ctx = json.loads(archive.read(context_path))
-            if (ctx["candidate_sha256"] != members[path]
-                    or any(m["sha256"] not in member_digests for m in ctx["evidence_catalog"])):
-                raise ValueError(f"unbound review evidence: {key}")
+        if ctx is not None:
             validate_g7_response(response, expected_shots=ctx["shots"], clip_id=clip, revision=revision,
                                  candidate_text=text, expected_rule_bindings=ctx["rule_bindings"],
                                  expected_ruleset_sha256=ctx["ruleset_sha256"],

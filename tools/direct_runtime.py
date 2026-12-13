@@ -320,7 +320,9 @@ def creation_prompt(contract, sources, rules):
         "动作与发声分行，可同时发生。动作跨句只写一次，动作行写姓名和起止，勿逐句停工摆手势。"
         "按现场反馈挑最听得出的起音、停连或收声写在原句前，不统一套用情绪标签。\n"
         "按实际上传顺序，每份人物素材独立一行写‘人物名人物参考：素材引用；职责’，同一人可有多份不同参考。"
+        "按 dialogue.kind 区分台词、心声和旁白。画外对白可被现场听者听见，心声不能代替现场提醒。"
         "一次发声写‘起止秒 人物台词（画内或画外、当场语气）：「原文」’。"
+        "performance_triggers 只约束已登记的动作，after_dialogue 指指定发声结束后才开始。"
         "dialogue.time_mode=exact 保留起止和小数秒，window 或未填时在批准范围内安排。"
         "十五栏标题逐行用【栏目名】标出，不输出代码围栏、前言或额外栏目。"
         "固定音色另在声音栏目用‘人物名固定音色：原文’列一次。镜头用‘镜01，0–2秒’格式。\n"
@@ -344,6 +346,46 @@ def creation_prompt(contract, sources, rules):
 def episode_id_for_clip(clip_id):
     """Return the episode key used to aggregate clip review inputs."""
     return direct.episode_id_for_clip(clip_id)
+
+
+FROZEN_FILES = ("check.json", "review_context.json", "loaded_bindings.json",
+                "g7_input_manual.txt", "final_prompt.txt")
+
+
+def freeze_review_files(directory, packet):
+    """Publish integrity data before the manual becomes visible to a concurrent exporter."""
+    manual = directory / "g7_input_manual.txt"
+    temporary = manual.with_suffix(".tmp")
+    temporary.write_text(packet, encoding="utf-8", newline="\n")
+    frozen = {name: direct.digest(temporary if name == manual.name else directory / name)
+              for name in FROZEN_FILES}
+    direct.write(directory / "SHA256SUMS.json", frozen)
+    temporary.replace(manual)
+    return frozen
+
+
+def verified_packet(directory, final, candidate_hash):
+    sums = directory / "SHA256SUMS.json"
+    if sums.is_symlink() or not sums.is_file():
+        raise ValueError("missing_frozen_checksums")
+    hashes = direct.load(sums)
+    for name in FROZEN_FILES:
+        path = directory / name
+        if path.is_symlink() or not path.is_file() or hashes.get(name) != direct.digest(path):
+            raise ValueError("frozen_review_file_changed:" + name)
+    check = direct.load(directory / "check.json")
+    context = direct.load(directory / "review_context.json")
+    if (candidate_hash != hashes["final_prompt.txt"] or not check.get("deterministic_pass")
+            or check.get("bindings", {}).get("final") != candidate_hash
+            or context.get("candidate_sha256") != candidate_hash):
+        raise ValueError("frozen_candidate_changed:" + str(final))
+    raw = (directory / "g7_input_manual.txt").read_bytes()
+    packet = raw.decode("utf-8")
+    candidate = final.read_text(encoding="utf-8").rstrip("\n")
+    if (direct.hashlib.sha256(raw).hexdigest() != hashes["g7_input_manual.txt"]
+            or "\n冻结候选正式执行词\n" + candidate + "\n" not in packet):
+        raise ValueError("frozen_manual_mismatch")
+    return packet, hashes
 
 
 def _episode_task_bundles(args, current_directory, current_final, current_packet):
@@ -373,6 +415,8 @@ def _episode_task_bundles(args, current_directory, current_final, current_packet
         directory = current_directory if is_current else args.registry.parent / "runs" / run_id
         manual = directory / "g7_input_manual.txt"
         manifest = Path(task["manifest"])
+        if not manual.is_file() and (directory / "execution.json").is_file():
+            raise ValueError("frozen_review_file_changed:g7_input_manual.txt")
         if not manifest.is_file() or (not is_current and not manual.is_file()):
             return episode_id, None, task_rows
         bundles.append(dict(clip_id=clip, revision=rev, directory=directory, manifest_path=manifest,
@@ -387,16 +431,12 @@ def _episode_task_bundles(args, current_directory, current_final, current_packet
         final = current_final if item["current"] else direct.resolve(manifest.parent, data["final"])
         if not final.is_file():
             return episode_id, None, task_rows
-        packet = current_packet if item["current"] else item["manual"].read_text(encoding="utf-8")
-        if not packet.strip():
-            return episode_id, None, task_rows
         candidate_hash = direct.digest(final)
-        checked = item["directory"] / "check.json"
-        if checked.is_file():
-            frozen = direct.load(checked).get("bindings", {}).get("final")
-            if frozen and candidate_hash != frozen:
-                raise ValueError("frozen_candidate_changed: " + str(final))
-        item.update(manifest=data, final_path=final, packet=packet, candidate_sha256=candidate_hash)
+        packet, hashes = verified_packet(item["directory"], final, candidate_hash)
+        if item["current"] and current_packet != packet:
+            raise ValueError("frozen_manual_mismatch")
+        item.update(manifest=data, final_path=final, packet=packet, candidate_sha256=candidate_hash,
+                    frozen_hashes=hashes)
     return episode_id, bundles, task_rows
 
 
@@ -478,7 +518,7 @@ def _write_episode(episode_id, bundles, task_rows, episode_directory):
         "episode_id": episode_id,
         "g7_state": "G7=NOT_RUN",
         "clips": [{"clip_id": item["clip_id"], "revision": item["revision"],
-                   "candidate_sha256": item["candidate_sha256"]} for item in bundles],
+                   "candidate_sha256": item["candidate_sha256"], "review_context_required": True} for item in bundles],
         "excluded_tasks": [{"clip_id": row["clip"], "revision": row["revision"],
                             "state": row["state"], "result": row["result"]}
                            for row in task_rows if row["state"] == "FAILED"],
@@ -532,14 +572,14 @@ def _write_episode(episode_id, bundles, task_rows, episode_directory):
         context = bundle["directory"] / "review_context.json"
         if context.is_file():
             add_bound_file(context, f"依据/{clip_root}/review_context.json",
-                           "逐镜和证据目录，用于外审回填交叉核验", "review_context")
+                           "逐镜和证据目录，用于外审回填交叉核验", "review_context", bundle["frozen_hashes"]["review_context.json"])
         for row in delivery_files(bundle["directory"]):
             add_bound_file(bundle["directory"] / row["path"], f"送模/{clip_root}/" + row["path"],
                            "十五栏对应的送模稿、末步指南或对照记录", row["kind"], row["sha256"])
         check_path = bundle["directory"] / "check.json"
         if check_path.is_file():
             add_bound_file(check_path, f"核验/{clip_root}/确定性检查.json",
-                           "同版确定性检查结果，仅证明其显式覆盖的机械事实", "deterministic_check")
+                           "同版确定性检查结果，仅证明其显式覆盖的机械事实", "deterministic_check", bundle["frozen_hashes"]["check.json"])
         comparison = bundle["manifest"].get("fov_comparison") or {}
         comparison_paths = [comparison.get("shot_ir"), comparison.get("compiler_packet"), comparison.get("design"),
                             *comparison.get("continuity", []), *comparison.get("versions", [])]
@@ -556,7 +596,7 @@ def _write_episode(episode_id, bundles, task_rows, episode_directory):
         loaded = bundle["directory"] / "loaded_bindings.json"
         if loaded.is_file():
             add_bound_file(loaded, f"依据/{clip_root}/loaded_bindings.json",
-                           "本 Clip 实际加载的规则与源哈希记录", "loaded_bindings")
+                           "本 Clip 实际加载的规则与源哈希记录", "loaded_bindings", bundle["frozen_hashes"]["loaded_bindings.json"])
         for index, item in enumerate(bundle["manifest"].get("source_files", []), 1):
             source = direct.resolve(bundle["manifest_path"].parent, item["path"])
             category = categories.get(item.get("kind"), "源材料")
@@ -676,6 +716,7 @@ def run_direct(args):
     summary = {"clip_id": args.clip, "revision": args.revision, "started_at": started,
                "production_release": False, "state": "FAILED", "timing_basis": "wall_clock",
                "pure_model_time": "OPEN", "user_wait_time": "OPEN", "model_tasks": []}
+    frozen = {}
     created = False
     try:
         directory.mkdir(parents=True, exist_ok=False)
@@ -765,10 +806,7 @@ def run_direct(args):
         if direct.digest(final_path) != candidate_sha256 or direct.digest(coverage_path) != coverage_sha256:
             raise ValueError("candidate_or_coverage_changed_before_external_review")
         # Keep each Clip's frozen manual input available for the later episode-level aggregate.
-        manual_path = directory / "g7_input_manual.txt"
-        temporary = manual_path.with_suffix(".tmp")
-        temporary.write_text(packet, encoding="utf-8", newline="\n")
-        temporary.replace(manual_path)
+        frozen = freeze_review_files(directory, packet)
         package = export_external_review_package(args, directory, final_path, packet, candidate_sha256)
         if package is None:
             summary["g7_review_package"] = {
@@ -796,4 +834,4 @@ def run_direct(args):
             direct.write(directory / "registry_summary.json", registry)
             checksums = {str(path.relative_to(directory)): direct.digest(path) for path in sorted(directory.rglob("*"))
                          if path.is_file() and path.name != "SHA256SUMS.json"}
-            direct.write(directory / "SHA256SUMS.json", checksums)
+            direct.write(directory / "SHA256SUMS.json", {**checksums, **frozen})
