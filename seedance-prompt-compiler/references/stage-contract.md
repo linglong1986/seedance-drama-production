@@ -4,9 +4,9 @@
 
 ## 适用版本
 
-- 模型块使用[十五栏模板](template-v9.7.txt)和[项目合同](../../direct-core/项目锁稿与批量质量合同.md)。[编译指南](writer-v9.7.md)补充可见动作、素材、剪切和光学的表达方法。
+- 执行原稿使用[十五栏模板](template-v9.7.txt)和[项目合同](../../direct-core/项目锁稿与批量质量合同.md)。[编译指南](writer-v9.7.md)补充可见动作、素材、剪切和光学的表达方法。
 - 官方规则采用[维护版](../../direct-core/Seedance统一执行规范.md)绑定的 sd25-pe 0.1.1。网页增量按[核读记录](official-guide-audit.md)追溯。生成前核对当前入口，不自动替换已绑定版本。
-- [原始 Writer](seedance-prompt-writer.source.md)和[原模板及三个完整案例](template-v1.2.txt)为历史参考，保留原文。人物、动作、画幅、时长、镜头参数、素材、英文栏序和示例对白均不作为当前项目默认值。
+- 按[四份材料对照](template-v1.2-en-notes.md)选用表演任务、[原始 Writer](seedance-prompt-writer.source.md)的画面写法和[中文模板](template-v1.2.txt)与英文案例的衔接方法。人物、动作、画幅、时长、镜头参数、素材、英文栏序和示例对白均不作为当前项目默认值。
 
 ### Compiler 权限
 
@@ -37,6 +37,6 @@ Compiler 只负责：
 
 `CompilerOutput`
 
-每个 Clip 一份完整、独立、可执行的 Seedance 2.5 提示词。
+每个 Clip 保留一份完整独立的十五栏执行稿。需要[送模稿](model-prompt.md)时单独整理，保留原稿作为审查依据。
 
 ---

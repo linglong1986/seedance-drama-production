@@ -150,6 +150,9 @@ def build_evidence_catalog(sources, contracts, rules, candidate_path, check_path
         catalog.append({"id": "POSTPRODUCTION-NOTES", "kind": "postproduction_notes",
                         "path": notes.name, "sha256": direct.digest(notes),
                         "line_count": len(notes.read_text(encoding="utf-8").splitlines())})
+    for row in delivery_files(check_path.parent):
+        path = check_path.parent / row["path"]
+        catalog.append({**row, "line_count": len(path.read_text(encoding="utf-8").splitlines())})
     catalog.extend({key: value for key, value in item.items() if key != "content"}
                     for item in external_evidence)
     identifiers = [item["id"] for item in catalog]
@@ -265,6 +268,16 @@ def bound_postproduction_notes(directory):
     return notes
 
 
+def delivery_files(directory):
+    """Optional Writer output is separately bound. Never infer it from nearby files."""
+    path = directory / "loaded_bindings.json"
+    files = direct.load(path).get("delivery_files", []) if path.is_file() else []
+    if not files:
+        return []
+    from model_prompt import bound_files
+    return bound_files(directory, files)
+
+
 def creation_outputs(response, directory):
     authored = json.loads(response)
     prompt = authored["execution_prompt"].strip()
@@ -280,6 +293,11 @@ def creation_outputs(response, directory):
 
 
 def creation_prompt(contract, sources, rules):
+    extra = contract.get("delivery") == "model_prompt"
+    output = ("一次返回 execution_prompt、postproduction_notes 和 model_prompt。"
+              "execution_prompt 是十五栏原稿，model_prompt 按末尾指南整理。"
+              if extra else
+              "一次返回 execution_prompt 和 postproduction_notes。前者是可直接送模的十五栏干净底片稿。")
     return (
         "在独立DIRECT上下文中仅完成当前Clip的一次完整导演级Seedance执行词创作。\n"
         "剧情、摄影、Acting表演、空间调度、动作因果、时间预算与连续性设计直接落实在最终15栏目。\n"
@@ -311,9 +329,9 @@ def creation_prompt(contract, sources, rules):
         "不增加无动机的移动镜头默认指令。人物指代明确使用姓名或身份。"
         "字幕按官方建议降低风险但不承诺消除，台词情绪置于台词前，台词后不复述或追加动作表情。"
         "固定音色按角色绑定并跨镜、跨Clip和情绪变化继承，实际音频编号及用途映射准确。\n"
-        "一次返回 execution_prompt 和 postproduction_notes。前者是可直接送模的十五栏干净底片稿。"
-        "涉及屏幕时按机位写可见面。背壳镜只画可见实体与人物动作，逐栏排除看不见的屏内视觉任务。"
-        "锁稿发声保持原文。后者按镜号承接合成时窗、核准素材与内容归属；无后期任务时为空串。"
+        + output + "涉及屏幕时按机位写可见面。背壳镜只画可见实体与人物动作，逐栏排除看不见的屏内视觉任务。"
+        "锁稿发声保持原文。" + ("postproduction_notes " if extra else "后者") +
+        "按镜号承接合成时窗、核准素材与内容归属；无后期任务时为空串。"
         "仅使用本包绑定的材料与规则。非阻塞的待验事项放在执行稿之外。"
         "文件保存、校验与归档由固定程序处理。\n"
         "栏目顺序\n" + json.dumps(direct.HEADINGS, ensure_ascii=False) +
@@ -515,6 +533,9 @@ def _write_episode(episode_id, bundles, task_rows, episode_directory):
         if context.is_file():
             add_bound_file(context, f"依据/{clip_root}/review_context.json",
                            "逐镜和证据目录，用于外审回填交叉核验", "review_context")
+        for row in delivery_files(bundle["directory"]):
+            add_bound_file(bundle["directory"] / row["path"], f"送模/{clip_root}/" + row["path"],
+                           "十五栏对应的送模稿、末步指南或对照记录", row["kind"], row["sha256"])
         check_path = bundle["directory"] / "check.json"
         if check_path.is_file():
             add_bound_file(check_path, f"核验/{clip_root}/确定性检查.json",
@@ -584,6 +605,13 @@ def g7_prompt(contract, sources, rules, final, check, review_contracts, bindings
               external_evidence=()):
     # The exporter includes these exact files once, including each full rule.
     contract_refs = [{key: row[key] for key in ("id", "path", "sha256")} for row in review_contracts]
+    delivery = ""
+    if any(row["id"] == "MODEL-PROMPT" for row in evidence_catalog):
+        delivery = ("对照送模目录的 MODEL-PROMPT 与十五栏。G7-05、08、09 联查动作因果、构图、"
+                    "重复发声、人物与接缝。按原稿定位，附送模稿行号。十五栏格式只查原稿。"
+                    "回执仍绑定十五栏候选，不得据此宣称送模稿已独立获批。\n")
+    elif contract.get("delivery") == "model_prompt":
+        delivery = "送模稿未通过对照，本轮仅审十五栏，送模待核。\n"
     return (
         "独立只读 G7 专业审查，只审下列冻结候选一次。不得修改、重写、返修或启动循环。"
         "不以创作端自评、字段存在、关键词命中或机械程序通过代替语义判断。\n"
@@ -599,7 +627,7 @@ def g7_prompt(contract, sources, rules, final, check, review_contracts, bindings
         "Candidate 总裁决只允许 PASS、FAIL、REVIEW_REQUIRED。CONDITIONAL 映射为 REVIEW_REQUIRED，"
         "OPEN 保留在域或门禁。G7-12 可以 OPEN，不代表生产发布。production_release 始终由程序设为 false。\n"
         "审核合同及规则全文位于本 ZIP 的绑定路径，按本 Clip 的 line_range 读取并引用规则 ID。\n"
-        "对象绑定\n" + json.dumps({"clip_id": clip_id, "revision": revision,
+        + delivery + "对象绑定\n" + json.dumps({"clip_id": clip_id, "revision": revision,
             "candidate_sha256": candidate_sha256, "coverage_version": RESPONSE_COVERAGE_VERSION,
             "rule_bindings": bindings, "ruleset_sha256": ruleset_sha256}, ensure_ascii=False) +
         "\n统一审核合同\n" + json.dumps(contract_refs, ensure_ascii=False) +
@@ -675,8 +703,16 @@ def run_direct(args):
             "external_evidence": external_evidence,
             "coverage_sha256": coverage_sha256, "ruleset_sha256": ruleset_sha256})
         summary["source_rule_load_wall_s"] = time.perf_counter() - tick
-        response, creator, creation_receipt = launch(args.codex, "creation", creation_prompt(contract, sources, rules),
-                                                    directory, args.timeout, schema=CREATION_SCHEMA)
+        packet_text = creation_prompt(contract, sources, rules)
+        schema = CREATION_SCHEMA
+        guide = None
+        if data.get("delivery") == "model_prompt":
+            import model_prompt
+            guide = model_prompt.guide_text()
+            schema, extra = model_prompt.creation_options(schema, guide)
+            packet_text += extra
+        response, creator, creation_receipt = launch(args.codex, "creation", packet_text,
+                                                    directory, args.timeout, schema=schema)
         summary["model_tasks"].append(creator)
         # Rebind all loaded inputs after model execution before saving a candidate.
         if direct.digest(manifest) != task["source_hash"]:
@@ -710,6 +746,9 @@ def run_direct(args):
         if checked["errors"]:
             return summary
         candidate_sha256 = direct.digest(final_path)
+        if guide is not None:
+            summary["model_delivery"] = model_prompt.save_delivery(
+                directory, data, final_path, json.loads(response).get("model_prompt"), guide)
         evidence_catalog = build_evidence_catalog(
             sources, review_contracts, rules, final_path, check_path, external_evidence
         )

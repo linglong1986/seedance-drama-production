@@ -4,6 +4,25 @@
 
 [技能入口](SKILL.md) · [专业能力继承审计](references/DIRECTION_AUDIT.md) · [导演选案](seedance-director/references/scene-direction.md) · [历史修订](RULE_AUDIT.md) · [门口戏示例](seedance-prompt-compiler/references/template-v9.7.txt) · [官方指南核读](seedance-prompt-compiler/references/official-guide-audit.md) · [整集导出](seedance-g7-reviewer/references/review-pack-export.md) · [外审后修订](references/external-g7-revision.md)
 
+## 保留十五栏，另出送模稿
+
+> 用原来的表演 Skill、Prompt Writer 和中英文模板做完这场戏，保留十五栏，再按官网指南给我一份可以直接发给 Seedance 的送模稿。
+
+| 场景 | 原稿 | 送模稿里要看什么 |
+| --- | --- | --- |
+| 门口 | [十五栏](seedance-prompt-compiler/references/template-v9.7.txt) | [一镜到底](examples/E02-01/model_prompt.txt)里，林夏听着还在走，周远见她停步才放轻尾音。 |
+| 合影 | [十五栏](examples/E04-01/execution.txt) | [三镜](examples/E04-01/model_prompt.txt)保留两次画外提醒。观众先看见母亲摊手，女儿后看见。 |
+
+按[四份材料对照](seedance-prompt-compiler/references/template-v1.2-en-notes.md)复核，再做[送模前整理](seedance-prompt-compiler/references/model-prompt.md)。只复制送模正文，画幅、总时长等在生成入口设置。火山方舟[接口说明](https://docs.volcengine.com/docs/zh/ark/create-video-generation-task-api.md)建议中文不超过 500 字、英文不超过 1000 词。超出时提示复查，保留完整原话与必要动作。
+
+批量任务默认照旧。要同时生成送模稿，在登记前给相应 Clip 的 manifest 增加 `"delivery": "model_prompt"`。同一次创作给出两份稿，十五栏仍是冻结候选。运行目录和 ZIP 的 `送模/集号-段号/版本/` 内另存依据和对照报告。对照失败时标记 `BLOCKED`，不导出可复制的送模稿。通过后另存 `model_prompt.txt`，仍需人工对照表演、构图、动作和末态。G7 回执继续绑定十五栏。
+
+已有两份文本时，可单独运行以下检查。它核对本项目的标准镜号、发声行、音色和素材映射，粗估汉字与英文单词数量，不改写文件或调用模型。
+
+```sh
+python tools/model_prompt.py examples/E04-01/manifest.json examples/E04-01/model_prompt.txt
+```
+
 ## 同一句话拍两次
 
 [成片与构图分析](seedance-director/references/framing.md)把取景、听者与切点放在一起看。[合影](examples/E04-01/plan.md)用两种拍法比较观众何时看见母亲松手。再看[三镜执行稿](examples/E04-01/execution.txt)，两句画外提醒原字相同，女儿第一次只挪脚，第二次才换手挽住母亲。

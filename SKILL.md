@@ -13,7 +13,7 @@ description: 使用 v9.9 DIRECT 从锁稿制作 Seedance 2.5 短剧视频提示�
 | --- | --- | --- |
 | 分析参考成片、构图或剪辑 | 按[看片与分镜方法](seedance-director/references/framing.md)核实画面与声音 | 给时间码、取景、切镜判断及可迁移建议，注明取样范围 |
 | 只做空间图、导演方案或表演 | 核对所需上游依据，进入对应阶段 | 交所需方案，标明提案与未决项 |
-| 只写或精修视频提示词 | 锁稿与已批准设计，按下方第 1–4 步 | 每 Clip 一个执行块，后期说明及待验项另列 |
+| 只写或精修视频提示词 | 锁稿与已批准设计，按下方第 1–4 步 | 每 Clip 一份正文，按下方交付要求选稿，后期说明及待验项另列 |
 | DIRECT 批量创作、冻结和外审交付 | 先绑定本集实际可用任务，再登记、创作与校验 | 每集一个 ZIP，G7=NOT_RUN |
 | 已有冻结稿或外审报告 | 同版冻结稿直接导出，收到意见则走[修订流程](references/external-g7-revision.md) | 只交本轮授权范围。不得自审、自批或自动重跑 |
 
@@ -38,12 +38,18 @@ description: 使用 v9.9 DIRECT 从锁稿制作 Seedance 2.5 短剧视频提示�
 
 若只授权编译，按批准设计执行，缺失的关键行动交上游协调。已批准的身体限制、动作、发声时间和结果均保留。用户只要求分析时，给出依据和建议，不改原稿。
 
+## 最终提示词怎么交
+
+沿用原流程完成十五栏。用户要“直接发给 Seedance 的提示词”“送模稿”或“按官网优化最终提示词”时，再按[送模前整理](seedance-prompt-compiler/references/model-prompt.md)从原稿另写一份正文。对照[表演、Writer 和中英文模板](seedance-prompt-compiler/references/template-v1.2-en-notes.md)，只合并重复描述，保住人物的行动、听者的反馈、镜头切点、原话及声音。示例见[合影送模稿](examples/E04-01/model_prompt.txt)。
+
+只要送模稿就只展示这一份。需要对照时分开给出，标明哪一份用于提交。只要十五栏或未指定整理时沿用原交付。DIRECT 批量任务在登记前按 Clip 选择 `"delivery": "model_prompt"`。已有冻结稿原样保留。
+
 ## 制作流程
 
 1. **锁定输入与节拍**　依[项目锁稿与质量合同](direct-core/项目锁稿与批量质量合同.md)核对本次锁稿、相邻段、对白与发声窗、参考素材和授权范围。整集任务记录每段功能与观众判断变化。可绑定[集节拍表](examples/E03/beats.json)。
 2. **场景图设计**　进入[场景设计阶段](seedance-location-designer/STAGE.md)。先按 `LAYOUT_ONLY` 建立或核对文字 Location Map，同场复用，变更另记。未制图也完成这一步，分清事实、试排和未决条件，明确人物通路、遮挡、轴侧、道具可见面与接镜。需要空场景图时才走该阶段的制图模式。
 3. **导演与表演**　[导演阶段](seedance-director/STAGE.md)依据空间图形成 DirectorPlan；[表演阶段](seedance-acting/STAGE.md)通读整场后将 ActingPlan 落到说话人、听者和对应镜头。若当前景别看不见关键反应，回导演阶段协调。
-4. **素材与编译**　核对每段实际素材及输入顺序，将锁稿、空间图、导演和表演方案交给[提示词编译阶段](seedance-prompt-compiler/STAGE.md)。逐 Clip 按[十五栏样例](seedance-prompt-compiler/references/template-v9.7.txt)编译独立执行块，核对对白、时窗和相邻段首末状态。只要求视频提示词时，交付至此并如实登记待验项。
+4. **素材与编译**　核对每段实际素材及输入顺序，将锁稿、空间图、导演和表演方案交给[提示词编译阶段](seedance-prompt-compiler/STAGE.md)。逐 Clip 按[十五栏样例](seedance-prompt-compiler/references/template-v9.7.txt)编译独立执行块，核对对白、时窗和相邻段首末状态。只要求视频提示词时，在本步按上述要求选稿交付并如实登记待验项。
 5. **冻结与外审**　任务进入外审时，按[集级外审包导出](seedance-g7-reviewer/references/review-pack-export.md)提供的 DIRECT 命令登记、冻结，再由[G7 阶段](seedance-g7-reviewer/STAGE.md)按集汇总、导出和回填。
 
 正式技能名为 `seedance-drama-production`，新任务清单使用 `v9.9-DIRECT`。现有 `v9.8-DIRECT`、 `v9.7-DIRECT`、`v9.6-DIRECT`、`v9.5.3-DIRECT` 清单可以沿用原版本字段进入校验与登记，继续核对每个任务已绑定的规则和素材哈希。旧版依赖清单及配置供历史任务追溯，复现冻结工具版本时使用归档的对应版本安装。数值 FOV 仅在有设计依据时填写，已批准方案与来源哈希按原绑定传递；有 Shot IR 时在 manifest 中登记对应编译包。
