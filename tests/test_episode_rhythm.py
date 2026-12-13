@@ -165,10 +165,12 @@ class EpisodeTests(unittest.TestCase):
             self.assertIn("九件事", prompt)
             self.assertIn("台身遮住它", prompt)
             self.assertIn("建立误读", prompt)
+            self.assertIn("E03-LUO", prompt)
+            self.assertIn("纯听者不列", prompt)
             self.assertNotIn("Idea bank: 100", prompt)
         with zipfile.ZipFile(result["g7_review_package"]["path"]) as archive:
             self.assertIsNone(archive.testzip())
-            for folder in ("场景空间图", "集节拍"):
+            for folder in ("场景空间图", "集节拍", "音色档案"):
                 self.assertEqual(len([m for m in archive.namelist() if f"/{folder}/" in m]), 2)
             report = json.loads(archive.read("核验/episode_rhythm.json"))
             self.assertEqual(report["gaps"][0]["time_s"], [2, 12])
@@ -180,3 +182,6 @@ class EpisodeTests(unittest.TestCase):
             self.assertIn("核验/episode_rhythm.json", manual)
             self.assertIn("台身遮住它", manual)
             self.assertIn("同版文字空间图", manual)
+            self.assertIn("按发声人核对固定音色原文", manual)
+            self.assertIn("E03-LUO", manual)
+            self.assertIn("罗姨固定音色：温厚的中年女声，普通话", manual)

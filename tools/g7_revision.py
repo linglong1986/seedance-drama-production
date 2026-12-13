@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from direct_dialogue import sections_of, NATURAL, TIME_WINDOW, align_split_dialogue
+from direct_dialogue import NATURAL, TIME_WINDOW, align_split_dialogue, sections_of, voice_lines
 from direct_performance import performance_changes
 import g7_review_pack
 
@@ -259,8 +259,7 @@ def compare(before, after, *, allow_silent=False):
             differences.append({"utterance": index + 1, "before": old, "after": new})
 
     def profiles(text):
-        return sorted(re.findall(r"^\s*([^\s：:]+?)固定音色[：:][ \t]*(.+?)\s*$",
-                                 dict(sections_of(text)).get("声音", ""), re.M))
+        return sorted(voice_lines(dict(sections_of(text)).get("声音", "")))
     old_profiles, new_profiles = profiles(before), profiles(after)
     if old_profiles and old_profiles != new_profiles:
         differences.append({"field": "fixed_voice", "before": old_profiles, "after": new_profiles})

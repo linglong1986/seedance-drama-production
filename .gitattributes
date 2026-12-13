@@ -22,4 +22,5 @@ official_prompt_guide_rule_increment.md -text
 workflows/execution_v9_5_3_direct.json -text
 examples/E03/*.md -text
 examples/E03/beats.json -text
+examples/E03/voices.json -text
 examples/E04-01/*.md -text

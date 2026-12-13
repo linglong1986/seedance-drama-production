@@ -6,6 +6,14 @@
 
 **从点子或小说开始**　可单独安装 [中文编剧技能 screenplay-writer](https://github.com/linglong1986/screenplay-write)，完成原创、改编、分集、台词精修与审稿。确认锁稿后再进入制作流程。
 
+## 同一角色跨段怎样保持音色
+
+[音色锁定与字段表](seedance-acting/references/voice.md) · [可填写模板](seedance-acting/references/voice-profile.template.json) · [JSON Schema](schemas/voice_profiles.schema.json)
+
+9 个声音特征描述声音，6 个锁定字段标识角色、版本、审批依据和固定原文。每段从发声名单取档案。一个人说两句，声音栏只列一行，具体语气跟各自的台词。一直沉默的人不列音色。
+
+需要跨段自动对照时，参考[第一段](examples/E03/E03-01.json)和[第二段](examples/E03/E03-02.json)，将同一份[音色档案](examples/E03/voices.json)及其 SHA256 绑定到 `source_files`，类型为 `voice_profiles`。使用 `requirements.txt` 中的依赖校验档案。每个有词角色在声音栏独占一行“姓名固定音色：原文”。工具在创作前核对每句 `voice_ref`，完成后再对照【声音】与送模稿。已有清单可继续使用，未绑定共享档案时需人工对照跨段音色。
+
 ## 保留十五栏，另出送模稿
 
 > 用原来的表演 Skill、Prompt Writer 和中英文模板做完这场戏，保留十五栏，再按官网指南给我一份可以直接发给 Seedance 的送模稿。

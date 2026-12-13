@@ -325,7 +325,9 @@ def creation_prompt(contract, sources, rules):
         "performance_triggers 只约束已登记的动作，after_dialogue 指指定发声结束后才开始。"
         "dialogue.time_mode=exact 保留起止和小数秒，window 或未填时在批准范围内安排。"
         "十五栏标题逐行用【栏目名】标出，不输出代码围栏、前言或额外栏目。"
-        "固定音色另在声音栏目用‘人物名固定音色：原文’列一次。镜头用‘镜01，0–2秒’格式。\n"
+        "按本 Clip 发声名单在声音栏逐人写一次‘人物名固定音色：原文’，逐字使用 voice_ref。"
+        "画外、电话、心声与旁白有词也列，纯听者不列。语速、换气、停顿等当场变化写在该句之前。"
+        "镜头用‘镜01，0–2秒’格式。\n"
         "成像基调保留项目已批准的类型、色彩、光线、肤色、空间明暗和具体镜头视觉锚点。"
         "逐镜摄影表达对应叙事需要，FOV仅在确有设计需要时使用登记的47°或29°视角锚，"
         "不增加无动机的移动镜头默认指令。人物指代明确使用姓名或身份。"
@@ -548,7 +550,7 @@ def _write_episode(episode_id, bundles, task_rows, episode_directory):
                    "episode_rhythm", direct.digest(rhythm_path))
     categories = {"locked_script": "锁稿", "director_design": "导演设计", "episode_beats": "集节拍",
                   "location_map": "场景空间图",
-                  "acting_plan": "表演依据", "continuity": "接缝与连续性",
+                  "acting_plan": "表演依据", "voice_profiles": "音色档案", "continuity": "接缝与连续性",
                   "asset_index": "素材映射", "history": "历史问题与裁决",
                   "source": "源材料"}
     checked_contracts = {}
@@ -661,6 +663,8 @@ def g7_prompt(contract, sources, rules, final, check, review_contracts, bindings
         "在 G7-03 对照本镜的说话人和听者，遮住台词后核实各自正在做什么、因何继续或改变、结果是否可见。"
         "有意静止按任务核实。联查 G7-02 取景、G7-08 语气和 G7-10 动作时长。"
         "查画幅边缘和前后遮挡是否吞掉动作，留镜、转焦或切镜后能否看懂变化。画外对白核实同期画面与听者知情范围。"
+        "在 G7-08 按发声人核对固定音色原文、参考图与音频用途。排除无词听者，检查画外发声、"
+        "同人跨段和情绪变化有无换声线。固定音色与本句演法应相容。"
         "程序只定位文本线索，缺少姓名或同时动作不自动判错。实际表演、声音与同步需回片证据。"
         "缺少适用证据时不得 PASS，N/A 必须说明真实不适用理由。问题须精确定位并包含源依据、规则依据、"
         "最小修复目标、允许范围、关联影响、回归检查和复审级别。不得输出整段替换稿。\n"
@@ -724,6 +728,8 @@ def run_direct(args):
         (directory / "manifest.json").write_bytes(manifest.read_bytes())
         read_plan(manifest, data)
         sources = [read_bound(manifest.parent, item) for item in data["source_files"]]
+        if voice_errors := direct.voice_contract(data["dialogue"], sources):
+            raise ValueError("voice_contract:" + json.dumps(voice_errors, ensure_ascii=False))
         for item in data.get("protected_files", []):
             path = direct.resolve(manifest.parent, item["path"])
             if direct.digest(path) != item["sha256"]:

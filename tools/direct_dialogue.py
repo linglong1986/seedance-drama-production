@@ -1,4 +1,6 @@
+import json
 import re
+from pathlib import Path
 
 HEADINGS = ["场景内容", "参考素材", "空间布局", "首帧与站位", "镜头组织", "光学与景别", "摄影机",
             "动作与对白时间轴", "角色表演任务", "物理", "光线", "声音", "成像基调", "输出设置", "正向锁定"]
@@ -57,15 +59,101 @@ def time_window(value):
     match = TIME_WINDOW.search(value or '')
     return [float(match[1]), float(match[2])] if match else None
 
+VOICE_LINE = re.compile(r'^\s*([^\s：:]+?)固定音色[：:][ \t]*(.*?)[ \t]*$')
+
+
+def voice_lines(text):
+    """Only explicit single-line definitions count. Preserve approved quotes and punctuation."""
+    return [match.groups() for line in text.splitlines() if (match := VOICE_LINE.fullmatch(line))]
+
+
+def read_voice_roster(sources, issues):
+    """Read complete, already hash-checked JSON documents. A clip may use a subset of the cast."""
+    from jsonschema import Draft202012Validator
+    schema = Path(__file__).resolve().parents[1] / "schemas/voice_profiles.schema.json"
+    validator = Draft202012Validator(json.loads(schema.read_bytes()))
+    roster, ids = {}, set()
+    for source in sources:
+        if source.get("line_range") is not None:
+            issues.append(dict(code="voice_source_requires_whole_file"))
+            continue
+        try:
+            data = json.loads(source["content"])
+        except json.JSONDecodeError as exc:
+            issues.append(dict(code="invalid_voice_source", detail=str(exc)))
+            continue
+        error = next(validator.iter_errors(data), None)
+        if error:
+            issues.append(dict(code="invalid_voice_source", field=error.json_path, detail=error.message))
+            continue
+        for row in data["profiles"]:
+            name = row["speaker"]
+            if name in roster or row["character_id"] in ids:
+                issues.append(dict(code="duplicate_voice_identity", speaker=name))
+            ids.add(row["character_id"])
+            roster[name] = row
+    return roster
+
+
+def voice_contract(dialogue, sources=(), sound=None):
+    """Project roster -> local speaking roles -> one verbatim profile per audible role."""
+    issues = []
+    expected = {}
+    for event in dialogue:
+        name, profile = event["speaker"], event["voice_ref"]
+        if not isinstance(profile, str) or not profile.strip() or len(profile.splitlines()) != 1:
+            issues.append(dict(code="invalid_voice_profile", id=event["id"], speaker=name))
+        elif expected.setdefault(name, profile) != profile:
+            issues.append(dict(code="inconsistent_dialogue_voice", id=event["id"], speaker=name))
+
+    profiles = [s for s in sources if s.get("kind") == "voice_profiles"]
+    if profiles:
+        from g7_validation import _validate_evidence_refs
+        # Use the same SOURCE numbering and permitted line windows as the external review.
+        catalog = {}
+        for number, item in enumerate(sources, 1):
+            if item.get("kind") != "voice_profiles":
+                span = item.get("line_range")
+                catalog[f"SOURCE-{number:02d}"] = dict(kind="source", allowed_line_range=span,
+                                                        line_count=span[1] if span else len(item["content"].splitlines()))
+        roster = read_voice_roster(profiles, issues)
+        for name, profile in expected.items():
+            if name not in roster:
+                issues.append(dict(code="voice_source_missing", speaker=name))
+            elif roster[name]["status"] != "CONFIRMED":
+                issues.append(dict(code="voice_source_open", speaker=name))
+            else:
+                if roster[name]["voice_ref"] != profile:
+                    issues.append(dict(code="voice_source_mismatch", speaker=name))
+                try:
+                    _validate_evidence_refs(roster[name]["source_refs"], catalog, "voice_profile")
+                except ValueError as exc:
+                    issues.append(dict(code="voice_source_locator_invalid", speaker=name, detail=str(exc)))
+    if sound is not None:
+        delivered = {}
+        for name, profile in voice_lines(sound):
+            if name in delivered:
+                code = ("duplicate_fixed_voice" if delivered[name] == profile
+                        else "conflicting_fixed_voice_definitions")
+                issues.append(dict(code=code, speaker=name))
+            delivered[name] = profile
+        for name in sorted(delivered.keys() - expected.keys()):
+            issues.append(dict(code="voice_for_silent_role", speaker=name))
+        for name, profile in expected.items():
+            if name not in delivered:
+                issues.append(dict(code="missing_fixed_voice", speaker=name))
+            elif delivered[name] != profile:
+                issues.append(dict(code="fixed_voice_changed", speaker=name))
+    return issues
+
+
 def dialogue_records(text):
     records = []
     current_time = None
     voices = {}
-    for unit in dict(sections_of(text)).get("声音", text).splitlines():
-        voice = re.match(r'^\s*([^\s：:]+?)固定音色[：:]\s*(.+?)\s*$', unit)
-        if voice:
-            voices.setdefault(voice[1], set()).add(voice[2])
     sections = dict(sections_of(text))
+    for name, profile in voice_lines(sections.get("声音", text)):
+        voices.setdefault(name, set()).add(profile)
     speech_text = sections.get("动作与对白时间轴", text)
     for unit in speech_text.splitlines():
         # A section boundary ends a preceding timeline window. Never carry a
@@ -140,7 +228,7 @@ def dialogue_diagnostics(text):
     findings = []
     voices = {}
     for number, line in enumerate(text.splitlines(), 1):
-        match = re.match(r'^\s*([^\s：:]+?)固定音色[：:]\s*(.+?)\s*$', line)
+        match = VOICE_LINE.fullmatch(line)
         if match:
             voices.setdefault(match[1], set()).add(match[2])
         for record in dialogue_records(line):

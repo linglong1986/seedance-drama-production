@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DIRECT 角色音色档案",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "profiles"
+  ],
+  "properties": {
+    "profiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/profile"
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^\\S+$"
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "character_id",
+        "speaker",
+        "version",
+        "status",
+        "source_refs",
+        "age",
+        "language",
+        "origin_or_accent",
+        "timbre",
+        "register",
+        "pace",
+        "delivery",
+        "emotional_baseline",
+        "under_pressure",
+        "voice_ref"
+      ],
+      "properties": {
+        "character_id": {
+          "$ref": "#/$defs/id"
+        },
+        "speaker": {
+          "$ref": "#/$defs/id"
+        },
+        "version": {
+          "$ref": "#/$defs/id"
+        },
+        "status": {
+          "enum": [
+            "OPEN",
+            "CONFIRMED"
+          ]
+        },
+        "source_refs": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^SOURCE-[0-9]{2,}#L[1-9][0-9]*(?:-L[1-9][0-9]*)?$"
+          }
+        },
+        "age": {
+          "description": "已知年龄或年龄感",
+          "$ref": "#/$defs/text"
+        },
+        "language": {
+          "description": "批准的语言或语种",
+          "$ref": "#/$defs/text"
+        },
+        "origin_or_accent": {
+          "description": "地域或口音特征",
+          "$ref": "#/$defs/text"
+        },
+        "timbre": {
+          "description": "音质与声线质感",
+          "$ref": "#/$defs/text"
+        },
+        "register": {
+          "description": "常用音区",
+          "$ref": "#/$defs/text"
+        },
+        "pace": {
+          "description": "常态语速与节奏",
+          "$ref": "#/$defs/text"
+        },
+        "delivery": {
+          "description": "咬字和说话方式",
+          "$ref": "#/$defs/text"
+        },
+        "emotional_baseline": {
+          "description": "情绪底色",
+          "$ref": "#/$defs/text"
+        },
+        "under_pressure": {
+          "description": "受压时稳定的用声倾向",
+          "$ref": "#/$defs/text"
+        },
+        "voice_ref": {
+          "description": "批准后逐字沿用的单行固定音色原文",
+          "$ref": "#/$defs/text"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "CONFIRMED"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "source_refs": {
+            "minItems": 1
+          },
+          "voice_ref": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "text": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^\\S(?:[^\\r\\n]*\\S)?$"
+    }
+  }
+}

@@ -6,13 +6,12 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from direct_dialogue import HEADINGS, NATURAL, QUOTE, TIME_WINDOW, sections_of
+from direct_dialogue import HEADINGS, NATURAL, QUOTE, TIME_WINDOW, VOICE_LINE, sections_of, voice_contract, voice_lines
 from direct_performance import trigger_review
 from direct_pipeline import unbound_tags, check, digest, load, resolve, subtitle_policy_is_explicit, write
 
 GUIDE = Path(__file__).resolve().parents[1] / "seedance-prompt-compiler/references/model-prompt.md"
 SHOT_START = re.compile(r"^(?:镜头?\s*|S)(\d+)(?=[，,、：:\s]|$)", re.I)
-VOICE = re.compile(r"^\S+?固定音色[：:]")
 # Output settings, not narrative cues like “画右”, “脚步声” or “过两秒”.
 PARAM = re.compile(
     r"(?<!\d)(?:9:16|16:9|4:3|3:4|1:1|21:9)(?!\d)|\b\d{3,4}\s*[x×]\s*\d{3,4}"
@@ -140,7 +139,7 @@ def inspect_pair(data, original, model):
                     if not lo <= float(span[1]) < hi:
                         errors.append("voice_starts_outside_shot:" + current)
                 speech.append((current, row))
-            elif VOICE.match(row):
+            elif VOICE_LINE.match(row):
                 current = None
             elif current and not source and TIME_WINDOW.sub("", row).strip():
                 visuals.setdefault(current, []).append(row)
@@ -163,13 +162,15 @@ def inspect_pair(data, original, model):
         warnings.extend(trigger_review(data, model, compact=True))
     if src_speech != dst_speech or len(src_speech) < len(data["dialogue"]):
         errors.append("model_speech_or_delivery_changed")
-    voices = [r for r in rows(parts["声音"]) if VOICE.match(r)]
-    if voices != [r for r in lines if VOICE.match(r)]:
+    voices = [r for r in rows(parts["声音"]) if VOICE_LINE.match(r)]
+    if voices != [r for r in lines if VOICE_LINE.match(r)]:
         errors.append("model_voice_changed")
+    source_profiles = set(voice_lines(parts["声音"]))
     for event in data["dialogue"]:
-        if not any(re.fullmatch(re.escape(event["speaker"]) + r"固定音色[：:]\s*" +
-                                re.escape(event["voice_ref"]), r) for r in voices):
+        if (event["speaker"], event["voice_ref"]) not in source_profiles:
             errors.append("voice_profile_missing:" + event["id"])
+    for issue in voice_contract(data["dialogue"], sound=model):
+        errors.append(issue["code"] + ":" + issue["speaker"])
 
     # Keep the complete, ordered mapping. A short tag is not a prefix match for a longer tag.
     if data["assets"]:

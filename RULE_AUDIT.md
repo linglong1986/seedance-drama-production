@@ -1,3 +1,7 @@
+# G7-RULE-BINDINGS-1.17 角色音色
+
+表演、统一执行和锁稿合同更新至 v9.9.2-DIRECT，项目清单继续使用 v9.9-DIRECT。按[官方指南复核记录](seedance-prompt-compiler/references/official-guide-audit.md)区分素材指代、现场语气和角色固定音色。新增[试声示例](seedance-acting/references/voice.md)及可选的跨段音色档案和 15 字段模板。保留旧项目批准的短档案和原始资料，不改写历史证据。
+
 # G7-RULE-BINDINGS-1.16 听者反应与复审
 
 表演和统一执行规则更新至 v9.9.1-DIRECT，沿用 v9.9-DIRECT 项目清单与 G7 响应结构。听者不代说或跟读，允许有动机的自然开合。心声和锁稿指定的闭唇要求保留。用《合影》核对发声类型、第二次提醒后的换手、母亲回应和无快门声。详见[检查示例](README.md#关键反应发生在哪一句之后)及[复审边界](references/external-g7-revision.md)。历史规则与已冻结包保留原始哈希。

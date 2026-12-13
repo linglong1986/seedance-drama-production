@@ -1,0 +1,21 @@
+{
+  "profiles": [
+    {
+      "character_id": "CHAR-01",
+      "speaker": "角色名",
+      "version": "V1",
+      "status": "OPEN",
+      "source_refs": [],
+      "age": null,
+      "language": null,
+      "origin_or_accent": null,
+      "timbre": null,
+      "register": null,
+      "pace": null,
+      "delivery": null,
+      "emotional_baseline": null,
+      "under_pressure": null,
+      "voice_ref": null
+    }
+  ]
+}

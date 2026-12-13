@@ -8,7 +8,8 @@ from contextlib import closing
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-from direct_dialogue import HEADINGS, QUOTE, align_split_dialogue, dialogue_records, dialogue_diagnostics, sections_of, shots_of
+from direct_dialogue import (HEADINGS, QUOTE, align_split_dialogue, dialogue_records, dialogue_diagnostics,
+                             sections_of, shots_of, voice_contract, voice_lines)
 from direct_performance import design_notice, performance_diagnostics, trigger_review
 from episode_rhythm import episode_id_for_clip, read_plan
 
@@ -120,7 +121,7 @@ def check(manifest):
                 raise ValueError("invalid_list " + key)
         if not data["source_files"] or not data["shots"]:
             raise ValueError("empty_source_or_shots")
-        from direct_runtime import rule_plan, rule_bindings, ruleset_digest
+        from direct_runtime import read_bound, rule_plan, rule_bindings, ruleset_digest
         result["ruleset_sha256"] = ruleset_digest(rule_bindings(rule_plan(data)))
         final = resolve(base, data["final"])
         text = final.read_text(encoding="utf-8")
@@ -134,7 +135,6 @@ def check(manifest):
             if actual != item["sha256"]:
                 errors.append({"code": "source_or_protection_hash_changed", "path": str(path)})
             elif "line_range" in item:
-                from direct_runtime import read_bound
                 read_bound(base, item)
         plan = read_plan(manifest, data)
         if plan:
@@ -152,6 +152,15 @@ def check(manifest):
             errors.append({"code": "empty_section"})
         sections = dict(parts)
 
+        voice_sources = []
+        if any(item.get("kind") == "voice_profiles" for item in data["source_files"]):
+            voice_sources = [read_bound(base, item) for item in data["source_files"]]
+        sound = sections.get("声音", "")
+        # Old inline-only ledgers have no separate profile lines. Preserve their existing checks.
+        separate = data["version"] == VERSION or voice_sources or voice_lines(sound)
+        errors.extend(voice_contract(data["dialogue"], voice_sources, sound if separate else None))
+        if any(voice_lines(body) for title, body in parts if title != "声音"):
+            errors.append({"code": "fixed_voice_outside_sound"})
         actual_dialogue = align_split_dialogue(data["dialogue"], dialogue_records(text))
         if any(re.search(r"(?:台词|心声|旁白)[（(][^）)]*[）)]\s*[：:]|^对白 \S+ 发声人", body, re.M)
                for title, body in parts if title != "动作与对白时间轴"):

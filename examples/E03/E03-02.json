@@ -24,6 +24,11 @@
       "path": "plan.md",
       "kind": "director_design",
       "sha256": "78a490ecbe9d91788bb252a3ddbb7192b1d940b27dba79881907df41cd65f24c"
+    },
+    {
+      "path": "voices.json",
+      "kind": "voice_profiles",
+      "sha256": "2617cc85d4c443087d428c9eb78a213f7a6961fb16d3f8849cb9aa53212499aa"
     }
   ],
   "dialogue": [
