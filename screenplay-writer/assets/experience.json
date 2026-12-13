@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "sop_version": "1.7",
+  "template_only": true,
+  "project": null,
+  "stage": null,
+  "version": null,
+  "status": "not_reviewed",
+  "source_hashes": {},
+  "reviewed_ranges": [],
+  "records": [],
+  "record_schema": {
+    "id": null,
+    "experience_type": null,
+    "protagonist_goal_and_stakes": null,
+    "setup_attempt_outcome_response": [],
+    "reference_version_and_scope": null,
+    "information_loss": null,
+    "experience_loss": null,
+    "alternatives": [],
+    "before_after": null,
+    "affected_episodes": [],
+    "content_review_refs": [],
+    "reviewer_inference": null,
+    "real_feedback": [],
+    "premise_or_scene": null,
+    "written_location": null,
+    "novel_anchor": null
+  },
+  "readthrough": {
+    "status": "not_done",
+    "participants": null,
+    "version": null,
+    "duration_seconds": null
+  },
+  "audience_test": {
+    "status": "not_done",
+    "sample_size": null,
+    "raw_feedback": []
+  },
+  "recheck_completed": false,
+  "skill": "screenplay-writer",
+  "creation_mode": null,
+  "current_task": null
+}

@@ -1,0 +1,796 @@
+{
+  "schema_version": "1.0",
+  "template_only": true,
+  "project": null,
+  "stage": null,
+  "batch": null,
+  "reviewed_version": null,
+  "artifact_hashes": {},
+  "source_hash": "fafb6127940c20d52c4566707444b36fd94bdadb82f164ac30feacd7fe4ef152",
+  "source_applicability": {
+    "target_platform": null,
+    "confirmed_version": null,
+    "currentness": "unverified"
+  },
+  "reviewer": null,
+  "reviewer_type": null,
+  "coverage": {
+    "actual_read_ranges": [],
+    "unread_ranges": [],
+    "all_written_episodes_reviewed": false,
+    "all_episode_openings_and_endings_reviewed": false,
+    "cross_episode_cumulative_review_completed": false
+  },
+  "checks": [
+    {
+      "rule_id": "CR-G001",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-G002",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-F001",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S001",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S002",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S003",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S004",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S005",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S006",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S007",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S008",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S009",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S010",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S011",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S012",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S013",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S014",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S015",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S016",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S017",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S018",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S019",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S020",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S021",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S022",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S023",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S024",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S025",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S026",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S027",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S028",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S029",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S030",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S031",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S032",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S033",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S034",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S035",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S036",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S037",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S038",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S039",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S040",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S041",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-S042",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-Q001",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-Q002",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-Q003",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-Q004",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-Q005",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-Q006",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-Q007",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-Q008",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-Q009",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-Q010",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-Q011",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-M001",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-M002",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-M003",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-M004",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-M005",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-M006",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-M007",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-M008",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-M009",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-M010",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-M011",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-M012",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-M013",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-C001",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-C002",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-C003",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-C004",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-C005",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-C006",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-C007",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-C008",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-C009",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    },
+    {
+      "rule_id": "CR-C010",
+      "status": "not_reviewed",
+      "applicability_reason": null,
+      "scope": [],
+      "evidence": [],
+      "rationale": null,
+      "issue_ids": []
+    }
+  ],
+  "issues": [],
+  "issue_record_schema": {
+    "issue_id": null,
+    "rule_ids": [],
+    "source_strength": null,
+    "episode_scene_or_asset": null,
+    "text_or_frame_reference": null,
+    "inference": null,
+    "dramatic_function_to_preserve": null,
+    "review_action": "untriaged",
+    "blocks_current_stage": null,
+    "blocks_current_stage_reason": null,
+    "proposed_revision": null,
+    "before_path": null,
+    "after_path": null,
+    "affected_episodes": [],
+    "recheck": {
+      "status": "not_done",
+      "version": null,
+      "evidence": []
+    },
+    "status": "open"
+  },
+  "repetition_records": [],
+  "repetition_record_schema": {
+    "rule_ids": [],
+    "episode_scene_positions": [],
+    "narrative_purpose": null,
+    "observed_count": null,
+    "measured_seconds": null,
+    "cumulative_assessment": null,
+    "assessment_reason": null
+  },
+  "result": "not_reviewed",
+  "blocking_issue_ids": [],
+  "pending_issue_ids": [],
+  "script_review": {
+    "status": "not_reviewed",
+    "version": null
+  },
+  "cover_review": {
+    "status": "not_reviewed",
+    "asset": null
+  },
+  "finished_video_review": {
+    "status": "not_reviewed",
+    "assets": []
+  },
+  "filing_review": {
+    "status": "not_verified",
+    "filing_number": null,
+    "evidence": []
+  },
+  "platform_review": {
+    "status": "not_submitted",
+    "receipt": null
+  },
+  "user_stage_confirmation_ref": null,
+  "confirmed_by_human": false
+}
