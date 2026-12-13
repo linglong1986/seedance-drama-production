@@ -25,9 +25,23 @@
 python tools/model_prompt.py examples/E04-01/manifest.json examples/E04-01/model_prompt.txt
 ```
 
+要检查精简时有没有丢掉关键表演，可在 [manifest.json](examples/E04-01/manifest.json) 顶层按 `shots[].id` 填写可选的 `performance_cues`。每镜列出按发生顺序排列的非空短语，采用送模稿的措辞。只检查末镜时可这样写。
+
+```json
+{
+  "performance_cues": {
+    "shot-03": ["女儿右手挽上母亲左臂", "母亲收紧左臂"]
+  }
+}
+```
+
+工具只在指定镜的画面描述里依次找短语，包括镜号同行的动作，跳过发声行、引文和固定音色。移到别镜或同义改写会报 `performance_cue_missing`，顺序颠倒会报 `performance_cue_order`。提醒在 `review` 中列出镜号和短语，批量交付也写入 `model_check.json`，不阻止导出。未登记的动作、否定语义和成片节奏仍需人工复核。已有清单可以不填此项。
+
 ## 同一句话拍两次
 
 [成片与构图分析](seedance-director/references/framing.md)把取景、听者与切点放在一起看。[合影](examples/E04-01/plan.md)用两种拍法比较观众何时看见母亲松手。再看[三镜执行稿](examples/E04-01/execution.txt)，两句画外提醒原字相同，女儿第一次只挪脚，第二次才换手挽住母亲。
+
+[《合影》V5、V6 试拍对照](examples/E04-01/review-v5-v6.md)另试让女儿主动靠近。比较同框、拍停住的包和拍换手的过程，看看哪一镜让人看懂她为何要腾出右手。
 
 ## 试写一场戏
 

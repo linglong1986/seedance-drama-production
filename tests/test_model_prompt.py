@@ -77,6 +77,52 @@ class ModelPromptTests(unittest.TestCase):
             self.assertIn("length_advisory_only", report["review"])
         self.assertIn("check_generation_parameters_in_text", self.compare(self.text + "9:16")["review"])
 
+    def test_missing_response_or_rewording_only_requests_review(self):
+        for replacement in ("", "母亲把左臂往里拢了拢，让女儿靠近自己。"):
+            with self.subTest(replacement=replacement):
+                report = self.compare(self.text.replace("母亲收紧左臂，把女儿带到身边。", replacement))
+                self.assertEqual(report["errors"], [])
+                self.assertEqual(report["review"], ["performance_cue_missing:shot-03:母亲收紧左臂"])
+                self.assertFalse(report["production_release"])
+
+    def test_cue_order_within_one_shot(self):
+        action = "女儿右手挽上母亲左臂。"
+        response = "母亲收紧左臂，把女儿带到身边。"
+        report = self.compare(self.text.replace(action + response, response + action))
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["review"], ["performance_cue_order:shot-03:母亲收紧左臂"])
+
+    def test_cue_moved_out_of_shot_header(self):
+        text = self.text.replace("朝女儿微微摊开，", "").replace("切回平视", "朝女儿微微摊开，切回平视")
+        self.assertEqual(self.compare(text)["review"], ["performance_cue_missing:shot-02:朝女儿微微摊开"])
+
+    def test_cues_exclude_setup_speech_quotes_voice_and_footer(self):
+        cues = ["照相馆", "音量放轻", "靠近一点", "收臂", "成年男声", "无快门声"]
+        self.data["performance_cues"] = {"shot-03": cues}
+        text = self.text.replace("母亲摊手等着", "墙上写着「收臂」。母亲摊手等着")
+        self.assertEqual(self.compare(text)["review"], ["performance_cue_missing:shot-03:" + s for s in cues])
+
+    def test_repeated_cue_needs_a_second_occurrence(self):
+        self.data["performance_cues"] = {"shot-03": ["看镜头", "看镜头"]}
+        self.assertEqual(self.compare(self.text)["review"], ["performance_cue_missing:shot-03:看镜头"])
+        text = self.text.replace("母亲摊手等着", "母亲看镜头，摊手等着")
+        self.assertEqual(self.compare(text)["review"], [])
+
+    def test_no_cues_or_unregistered_expression_is_free_to_change(self):
+        self.assertEqual(self.compare(self.text.replace("母亲仍看镜头", "母亲的目光仍在镜头上"))["review"], [])
+        self.data.pop("performance_cues")
+        self.assertEqual(self.compare(self.text.replace("母亲收紧左臂", ""))["review"], [])
+
+    def test_bad_cue_configuration_does_not_hide_other_shots(self):
+        self.data["performance_cues"] = {"shot-99": ["等"], "shot-01": "挪半步",
+                                        "shot-02": ["  "], "shot-03": ["屈臂"]}
+        report = self.compare(self.text)
+        self.assertEqual(report["errors"], [])
+        self.assertEqual(report["review"], ["unknown_performance_shot:shot-99", "invalid_performance_cues:shot-01",
+                                            "invalid_performance_cues:shot-02", "performance_cue_missing:shot-03:屈臂"])
+        self.data["performance_cues"] = ["挪半步"]
+        self.assertEqual(self.compare(self.text)["review"], ["invalid_performance_cues"])
+
     def freeze(self, output=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -121,7 +167,9 @@ class ModelPromptTests(unittest.TestCase):
         self.assertEqual(self.package.read(prefix + "model_prompt.txt"), self.text.encode())
         guide = self.package.read(prefix + "model-prompt.md").decode()
         self.assertIn(guide, self.packet)
-        for method in ("TACTIC:", "Define continuity anchors", "语气前置", "第三人动线与对白位置"):
+        for method in ("TACTIC:", "Define continuity anchors", "语气前置", "第三人动线与对白位置",
+                       "Pick the reaction the approved framing can actually show",
+                       "When goggles cover the eyes", "Give that change time to register after its trigger"):
             self.assertIn(method, guide)
         self.assertNotIn("1440×1080", guide)
         context = json.loads(self.package.read("依据/E04-01/R1/review_context.json"))
@@ -134,6 +182,16 @@ class ModelPromptTests(unittest.TestCase):
         args = SimpleNamespace(registry=self.registry, clip=None, episode="E04")
         with self.assertRaisesRegex(ValueError, "frozen_delivery_changed"):
             runtime.export_episode_review_package(args, None, None, None, None)
+
+    def test_cue_warning_survives_delivery_without_blocking_copy(self):
+        output = self.text.replace("母亲收紧左臂，把女儿带到身边。", "")
+        delivery = self.freeze(output)["model_delivery"]
+        self.assertEqual(delivery["status"], "REVIEW_REQUIRED")
+        self.assertEqual(delivery["review"], ["performance_cue_missing:shot-03:母亲收紧左臂"])
+        prefix = "送模/E04-01/R1/"
+        report = json.loads(self.package.read(prefix + "model_check.json"))
+        self.assertEqual(report["review"], delivery["review"])
+        self.assertEqual(self.package.read(prefix + "model_prompt.txt"), output.encode())
 
     def test_missing_repeat_blocks_copy_only(self):
         output = self.text.replace(self.text.splitlines()[6], "")

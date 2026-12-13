@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import re
+from collections import Counter
 from pathlib import Path
 
 from direct_dialogue import HEADINGS, NATURAL, QUOTE, TIME_WINDOW, sections_of
@@ -26,7 +27,7 @@ def guide_text():
     """Take only method excerpts from the reviewed templates, never their sample settings."""
     sources = (
         (GUIDE.parents[2] / "seedance-acting/references/acting-skill.source.md", (16, 73, 74, 75, 76, 77)),
-        (GUIDE.with_name("seedance-prompt-writer.source.md"), (34, 35, 36, 135)),
+        (GUIDE.with_name("seedance-prompt-writer.source.md"), (34, 35, 36, 135, 206, 208)),
         (GUIDE.with_name("template-v1.2.txt"), (5,)),
         (GUIDE.with_name("template-v1.2-en-notes.md"), (7, 8, 9)),
     )
@@ -59,6 +60,35 @@ def rows(text):
     return [line.strip() for line in text.splitlines() if line.strip()]
 
 
+def performance_review(cues, visuals):
+    """Find ordered, non-overlapping phrases in each shot. A rewrite needs human review."""
+    if not isinstance(cues, dict):
+        return ["invalid_performance_cues"]
+    review = []
+    for shot_id, phrases in cues.items():
+        if shot_id not in visuals:
+            review.append("unknown_performance_shot:" + shot_id)
+            continue
+        if not isinstance(phrases, list) or not phrases or not all(
+                isinstance(s, str) and s.strip() for s in phrases):
+            review.append("invalid_performance_cues:" + shot_id)
+            continue
+        body = "\n".join(QUOTE.sub("\n", row) for row in visuals[shot_id])
+        cursor = 0
+        required = Counter()
+        for phrase in phrases:
+            cue = phrase.strip()
+            required[cue] += 1
+            start = body.find(cue, cursor)
+            if start >= 0:
+                cursor = start + len(cue)
+            elif body.count(cue) < required[cue]:
+                review.append(f"performance_cue_missing:{shot_id}:{cue}")
+            else:
+                review.append(f"performance_cue_order:{shot_id}:{cue}")
+    return review
+
+
 def inspect_pair(data, original, model):
     """Check explicit fields only. A matching line cannot attest action or delivery quality."""
     errors, warnings = [], []
@@ -72,7 +102,7 @@ def inspect_pair(data, original, model):
         errors.append("model_prompt_contains_internal_format")
 
     def track(text, source):
-        shots, speech, visuals = [], [], set()
+        shots, speech, visuals = [], [], {}
         current = None
         for row in rows(text):
             marker = SHOT_START.match(row)
@@ -88,8 +118,8 @@ def inspect_pair(data, original, model):
                     if pos >= len(data["shots"]) or data["shots"][pos]["time"] != window:
                         errors.append("shot_time_changed:" + current)
                     rest = rest[interval.end():].lstrip("，,、：: ")
-                if rest:
-                    visuals.add(current)
+                if rest and not source:
+                    visuals.setdefault(current, []).append(rest)
                 continue
             if cue := NATURAL.search(row):
                 span = TIME_WINDOW.fullmatch(row[:cue.start()].strip())
@@ -103,16 +133,22 @@ def inspect_pair(data, original, model):
             elif VOICE.match(row):
                 current = None
             elif current and not source and TIME_WINDOW.sub("", row).strip():
-                visuals.add(current)
-        if not source and set(shots) - visuals:
-            errors.append("missing_visual_row:" + ",".join(sorted(set(shots) - visuals)))
-        return shots, speech
+                visuals.setdefault(current, []).append(row)
+        missing = set(shots) - visuals.keys()
+        if not source and missing:
+            errors.append("missing_visual_row:" + ",".join(sorted(missing)))
+        return shots, speech, visuals
 
     timeline = parts["动作与对白时间轴"]
-    src_shots, src_speech = track(timeline, True)
-    dst_shots, dst_speech = track(model, False)
+    src_shots, src_speech, _ = track(timeline, True)
+    dst_shots, dst_speech, visuals = track(model, False)
     if not src_shots or src_shots != dst_shots:
         errors.append("model_shot_order_changed")
+    elif "performance_cues" in data:
+        # DIRECT has checked the timeline against manifest IDs and times.
+        by_id = {str(shot["id"]): visuals.get(number, [])
+                 for shot, number in zip(data["shots"], src_shots)}
+        warnings.extend(performance_review(data["performance_cues"], by_id))
     if src_speech != dst_speech or len(src_speech) < len(data["dialogue"]):
         errors.append("model_speech_or_delivery_changed")
     voices = [r for r in rows(parts["声音"]) if VOICE.match(r)]

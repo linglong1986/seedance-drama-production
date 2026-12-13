@@ -65,6 +65,11 @@
       ]
     }
   ],
+  "performance_cues": {
+    "shot-01": ["挪半步", "包停住"],
+    "shot-02": ["左手离开裤缝", "朝女儿微微摊开"],
+    "shot-03": ["左手接稳提带", "右手才松开", "女儿右手挽上母亲左臂", "母亲收紧左臂"]
+  },
   "assets": [],
   "subtitle_policy": "NONE",
   "continuity": {

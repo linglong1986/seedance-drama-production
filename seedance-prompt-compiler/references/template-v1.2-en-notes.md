@@ -17,7 +17,7 @@
 | 本次提供的文件 | 采用位置 | 原文件 SHA256 |
 | --- | --- | --- |
 | 表演acting-skill.md | [Acting 原文](../../seedance-acting/references/acting-skill.source.md) 第 14–124 行 | `982a77beee3d0662172b54d213a68b46aa4ba59226a3651336c3caa45daebda0` |
-| 提示词编译 - Seedance 2.5 Prompt Writer.md | [Writer 原文](seedance-prompt-writer.source.md) 第 15–203、348–374 行 | `a88d9fcc910e4e691719e1f0d24c22684c00eec591a976d97823b599f392afd6` |
+| 提示词编译 - Seedance 2.5 Prompt Writer.md | [Writer 原文](seedance-prompt-writer.source.md) 第 15–203、206、208、348–374 行 | `a88d9fcc910e4e691719e1f0d24c22684c00eec591a976d97823b599f392afd6` |
 | 提示词模板_v1.2_模型约束修正版.txt | [中文原文](template-v1.2.txt) 第 1–634 行 | `eef0825f165df3455480a5ad7909a127aaa1a0f98aa8e3408f0ed9f7bdaad815` |
 | 提示词模板_v1.2_英文.txt | 本页三段对照及[末步整理](model-prompt.md) | `57d7eb4e35d5fc76b4aea3cf9b123338c6adb66d8b766e2fd9cc4a845b97c293` |
 

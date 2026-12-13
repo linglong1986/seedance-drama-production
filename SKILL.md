@@ -34,7 +34,7 @@ description: 使用 v9.9 DIRECT 从锁稿制作 Seedance 2.5 短剧视频提示�
 
 遇到人物站着念词、语气平直或听者等戏，先回到整场。暂时遮住台词，找出人物原本在做的事、对手怎样介入、下一步发生什么变化。选能看见这次变化的构图，再让对白发生在行动中，按反馈决定语气。允许继续做、停住、克制或静默。避免每句强配手势、每个人轮流做表情。参考[门口的表演设计](examples/E02-01/acting-plan.md)及[执行稿](seedance-prompt-compiler/references/template-v9.7.txt)。
 
-关键场先问这次变化在哪里能被看到。检查取景上下沿、前后遮挡和焦点，比较同框、转焦与切开，写清切后多看懂了什么。画外对白也要知道此刻镜头在看什么。参见[母女合影的两种拍法](examples/E04-01/plan.md)与[三镜执行稿](examples/E04-01/execution.txt)。
+关键场先问这次变化在哪里能被看到。检查取景上下沿、前后遮挡和焦点，比较同框、转焦与切开，写清切后多看懂了什么。画外对白也要知道此刻镜头在看什么。参见[母女合影的两种拍法](examples/E04-01/plan.md)与[三镜执行稿](examples/E04-01/execution.txt)。手势有歧义或特写难取舍时，对照[《合影》V5、V6 试拍](examples/E04-01/review-v5-v6.md)。
 
 若只授权编译，按批准设计执行，缺失的关键行动交上游协调。已批准的身体限制、动作、发声时间和结果均保留。用户只要求分析时，给出依据和建议，不改原稿。
 
@@ -43,6 +43,8 @@ description: 使用 v9.9 DIRECT 从锁稿制作 Seedance 2.5 短剧视频提示�
 沿用原流程完成十五栏。用户要“直接发给 Seedance 的提示词”“送模稿”或“按官网优化最终提示词”时，再按[送模前整理](seedance-prompt-compiler/references/model-prompt.md)从原稿另写一份正文。对照[表演、Writer 和中英文模板](seedance-prompt-compiler/references/template-v1.2-en-notes.md)，只合并重复描述，保住人物的行动、听者的反馈、镜头切点、原话及声音。示例见[合影送模稿](examples/E04-01/model_prompt.txt)。
 
 只要送模稿就只展示这一份。需要对照时分开给出，标明哪一份用于提交。只要十五栏或未指定整理时沿用原交付。DIRECT 批量任务在登记前按 Clip 选择 `"delivery": "model_prompt"`。已有冻结稿原样保留。
+
+有[逐镜表演短语](examples/E04-01/manifest.json)（`performance_cues`）时，核对送模检查的 `review`，区分省略、抢先和同义改写。复盘回片时，按[修订流程](references/external-g7-revision.md)对照十五栏、实际提交稿和成片，找到最早出现偏差的环节。
 
 ## 制作流程
 
