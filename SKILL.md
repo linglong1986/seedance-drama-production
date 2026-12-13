@@ -40,7 +40,9 @@ description: 使用 v9.9 DIRECT 从锁稿制作 Seedance 2.5 短剧视频提示�
 
 ## 固定音色与当场语气
 
-新建音色按[锁定步骤与字段表](seedance-acting/references/voice.md)填写[角色档案](seedance-acting/references/voice-profile.template.json)。记录年龄感、语言、地域或口音、音质、音区、常态语速、说话方式、情绪底色和受压倾向。固定原文填 `voice_ref`，与 `character_id`、`speaker`、`version`、`status`、`source_refs` 一起锁定。已有批准档案逐字沿用，资料缺失不猜填。
+按 ACTING SKILL 第 5、8、9 节区分固定音色、随场景改写的用声与台词前的说法。声音写法以 [v1.2 英文原稿](seedance-prompt-compiler/references/template-v1.2-en-notes.md)为参照，中文为同稿译本。先找人物把话说给谁、要对方做什么、现场什么变化影响他说下去。日常对白用几笔能认出人的声音特点，只有确有需要时才细写口音和发音。试声发僵时，对照[同一句话的试法](examples/E05-01/tryout.md)，先听哪一处像在念稿。
+
+按[音色锁定与字段表](seedance-acting/references/voice.md)填写[档案](seedance-acting/references/voice-profile.template.json)。16 个描述维度和 6 个试声扩展项供选用，未知留空。固定原文 `voice_ref` 与 `character_id`、`speaker`、`version`、`status`、`source_refs` 一起锁定。已批准的短稿和长稿都逐字保留。禁止把档案逐项拼成送模正文。
 
 有对白、电话、画外发声、心声或旁白时，先核对发声名单。每人一份批准的固定音色，跨镜、跨段原样沿用。每个 Clip 只给有词者在【声音】列一次，纯听者不列。把本句的轻重、速度和停顿写在原话之前。音频只按批准的角色和用途引用，实际音色与口型留待回片核验。
 

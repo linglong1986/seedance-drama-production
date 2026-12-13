@@ -1,6 +1,6 @@
 # 英文模板 v1.2 的三种用法
 
-与[中文修正版](template-v1.2.txt)对照，用于选择镜头和保留表演节拍。以下按所给英文稿的行号提炼，未复制完整剧情。英文版可用于中文项目。输出语言与锁定台词语言分别遵循项目要求。
+以英文原稿为参照，[中文译稿](template-v1.2.txt)是同一份模板。按同源材料核对镜头与表演。以下按所给英文稿的行号提炼，未复制完整剧情。英文版可用于中文项目。输出语言与锁定台词语言分别遵循项目要求。
 
 | 英文稿 | 中文对照 | 交给 Writer 的问题 |
 | --- | --- | --- |
@@ -12,13 +12,25 @@
 
 例如在[合影](../../examples/E04-01/plan.md)中，摄影师始终在画外，提醒两次。先露出母亲松手，再让女儿看见，换包后才挽臂。不能把英文案例的“发声人始终入画”套进来。
 
+## 声音写法如何取舍
+
+| 英文原稿行号 | 读到的表演方法 | 本项目的处理 |
+| --- | --- | --- |
+| 23、107，人物与 ACTING TASK | 有人越不耐烦反而说得越轻、越平、越慢。 | 从他想掩饰什么、要对方怎么做来找声调。稳定习惯与这一刻的变化分开。 |
+| 125，AUDIO，对照译稿 185 | 母语与台词语言不同，具体写到元音、重读和语调。场面改变时，同一句提醒也变了。 | 只详写有依据的识别特征。每一次提醒各自的说法放到对应台词前。 |
+| 406，AUDIO，对照译稿 591–595 | 两名说话人用少数特征就能区别。 | 普通对话可简写。英文稿的 dry 与译稿的“干净”含义有别，取原稿语境。项目已经批准的原文照录。 |
+| 408，PRONUNCIATION，对照译稿 597–598 | 一个缩写单列读音和重读。 | 仅指导该次发声，保留批准拼写，不能改写角色长期的咬字习惯。 |
+
+[字段表](../../seedance-acting/references/voice.md)供建档。[许宁的试声](../../examples/E05-01/tryout.md)示范怎样在同一句家常话里听到人物分心了。以上写法与项目的逐字继承约定配合使用。
+
 ## 文件对应
 
 | 本次提供的文件 | 采用位置 | 原文件 SHA256 |
 | --- | --- | --- |
+| ACTING SKILL.md | 第 3–6、8–9、12、14–16 节的[用声与试声](../../seedance-acting/references/voice.md)，与下行文件分开追溯 | `8841c5d1155ee9347d5fc302a2f0fdac76fed21070c94bf01741821ea1c42365` |
 | 表演acting-skill.md | [Acting 原文](../../seedance-acting/references/acting-skill.source.md) 第 14–124 行 | `982a77beee3d0662172b54d213a68b46aa4ba59226a3651336c3caa45daebda0` |
 | 提示词编译 - Seedance 2.5 Prompt Writer.md | [Writer 原文](seedance-prompt-writer.source.md) 第 15–203、206、208、348–374 行 | `a88d9fcc910e4e691719e1f0d24c22684c00eec591a976d97823b599f392afd6` |
 | 提示词模板_v1.2_模型约束修正版.txt | [中文原文](template-v1.2.txt) 第 1–634 行 | `eef0825f165df3455480a5ad7909a127aaa1a0f98aa8e3408f0ed9f7bdaad815` |
-| 提示词模板_v1.2_英文.txt | 本页三段对照及[末步整理](model-prompt.md) | `57d7eb4e35d5fc76b4aea3cf9b123338c6adb66d8b766e2fd9cc4a845b97c293` |
+| 提示词模板_v1.2_英文.txt | 本页三段对照、声音写法及[末步整理](model-prompt.md) | `57d7eb4e35d5fc76b4aea3cf9b123338c6adb66d8b766e2fd9cc4a845b97c293` |
 
 来源用于专业方法和写法对照。Writer 以此表所指版本为准，历史目录中另有同名异版。遇到不同栏序、技术参数或案例拍法，保留项目十五栏原稿，最终送模措辞按[官方指南](https://docs.volcengine.com/docs/zh/ark/seedance-2-5-prompt-guide.md)、[接口说明](https://docs.volcengine.com/docs/zh/ark/create-video-generation-task-api.md)和[官方技能](../../references/vendor/sd25-pe/SKILL.md)核对。

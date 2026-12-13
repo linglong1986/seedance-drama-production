@@ -1,4 +1,5 @@
 """A character's approved voice stays constant while line delivery may change."""
+import json
 import shutil
 import sys
 import tempfile
@@ -166,3 +167,76 @@ class VoiceProfileTests(unittest.TestCase):
         launch.assert_not_called()
         self.assertIn("voice_source_mismatch", result["error"])
         self.assertFalse((self.root / "new.txt").exists())
+
+    def test_template_and_schema_cover_reference_and_optional_studio_fields(self):
+        from jsonschema import Draft202012Validator
+        schema = direct.load(ROOT / "schemas/voice_profiles.schema.json")
+        validator = Draft202012Validator(schema)
+        props = schema["$defs"]["profile"]
+        draft = direct.load(ROOT / "seedance-acting/references/voice-profile.template.json")["profiles"][0]
+        traits = set("age voice_gender native_language language origin_or_accent accent_strength "
+                     "timbre register pace volume delivery pronunciation stress_pattern intonation "
+                     "emotional_baseline under_pressure".split())
+        studio = set("vocal_weight brightness resonance breathiness grain distinctive_traits".split())
+        control = set("character_id speaker version status source_refs voice_ref".split())
+        self.assertEqual(set(draft), traits | studio | control)
+        self.assertEqual(set(props["properties"]), set(draft))
+        self.assertEqual(set(props["required"]), set(direct.load(ROOT / "examples/E03/voices.json")["profiles"][0]))
+        for key in traits | studio:
+            self.assertIsNone(draft[key])
+            with self.subTest(key=key):
+                for value in (None, "已知特征"):
+                    self.assertTrue(validator.is_valid({"profiles": [{**draft, key: value}]}))
+                for value in (1, [], "", "  ", "一行\n", "一行\u2028另起", "两\r行"):
+                    self.assertFalse(validator.is_valid({"profiles": [{**draft, key: value}]}))
+
+    def test_sparse_bilingual_metadata_does_not_rewrite_approved_voice(self):
+        profile = direct.load(ROOT / "examples/E03/voices.json")["profiles"][0]
+        updated = dict(profile, native_language="法语", language="英语", origin_or_accent="巴黎口音",
+                       accent_strength="明显", stress_pattern="习惯重读末音节", intonation="起伏明显",
+                       pronunciation="元音圆润", voice_ref="“说英语，带明显的巴黎口音。”")
+        sources = [dict(kind="locked_script", content="\n".join(["证据"] * 8)),
+                   dict(kind="voice_profiles", content=json.dumps({"profiles": [updated]}))]
+        speech = [dict(id="D01", speaker=updated["speaker"], voice_ref=updated["voice_ref"])]
+        sound = updated["speaker"] + "固定音色：" + updated["voice_ref"]
+        self.assertFalse(voice_contract(speech, sources, sound))
+        self.assertIn("fixed_voice_changed", {i["code"] for i in
+                      voice_contract(speech, sources, sound.replace("英语", "法语"))})
+
+    def test_trial_and_english_direction_retain_mandarin_and_voice(self):
+        root = ROOT / "examples/E05-01"
+        manifest = direct.load(root / "manifest.json")
+        self.assertFalse(direct.check(root / "manifest.json")["errors"])
+        source = (root / manifest["final"]).read_text(encoding="utf-8")
+        text = (root / "model_prompt.txt").read_text(encoding="utf-8")
+        report = model_prompt.inspect_pair(manifest, source, text)
+        self.assertFalse(report["errors"] + report["review"])
+        voice = direct.load(root / "voices.json")["profiles"][0]["voice_ref"]
+        line = manifest["dialogue"][0]
+        for version in (source, text, (root / "trial-en.txt").read_text(encoding="utf-8")):
+            self.assertEqual(voice_lines(version), [(line["speaker"], voice)])
+            self.assertEqual(version.count(line["text"]), 1)
+            self.assertNotIn("under_pressure", version)
+        self.assertIn("model_voice_changed", model_prompt.inspect_pair(
+            manifest, source, text.replace("越急声音反倒越轻", "一生气就大喊"))["errors"])
+        self.assertIn("model_speech_or_delivery_changed", model_prompt.inspect_pair(
+            manifest, source, text.replace("后半句轻下来", "每个字都读重音"))["errors"])
+
+    def test_metadata_leak_requests_review_without_changing_locked_speech(self):
+        from direct_dialogue import voice_metadata_fields
+        extra = '\n{"native_language": "中文", "voice_gender": "男声"}'
+        self.assertFalse(self.errors(self.source.replace(self.line, self.line + extra)))
+        self.assertIn("voice_metadata_in_prompt", {i["code"] for i in direct.check(self.manifest)["review_required"]})
+        report = model_prompt.inspect_pair(self.data, self.source, self.model + extra)
+        self.assertEqual(report["review"], ["voice_metadata_in_prompt:native_language,voice_gender"])
+        self.assertFalse(report["errors"])
+        self.assertEqual(voice_metadata_fields("男声固定音色：voice_gender: 男声"), ["voice_gender"])
+        self.assertFalse(voice_metadata_fields("1–2秒 许宁台词（画内，念字段）：「voice_gender: 女声」"))
+        self.assertFalse(voice_metadata_fields("平时说话温和，越着急反倒越轻。"))
+
+    def test_writer_gets_voice_continuity_and_local_delivery_instructions(self):
+        guide = model_prompt.guide_text()
+        self.assertIn("Voice continuity (2.5)", guide)
+        self.assertIn("Stable voice qualities", guide)
+        self.assertIn("Voice prompt 逐字继承", guide)
+        self.assertNotIn("RAPHAEL", guide)

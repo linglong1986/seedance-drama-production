@@ -24,3 +24,5 @@ examples/E03/*.md -text
 examples/E03/beats.json -text
 examples/E03/voices.json -text
 examples/E04-01/*.md -text
+examples/E05-01/locked.md -text
+examples/E05-01/voices.json -text

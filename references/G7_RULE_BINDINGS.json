@@ -1,5 +1,5 @@
 {
-  "manifest_version": "G7-RULE-BINDINGS-1.17",
+  "manifest_version": "G7-RULE-BINDINGS-1.18",
   "coverage_version": "G7-COVERAGE-1.3",
   "required_rule_ids": [
     "director-core",
@@ -19,16 +19,16 @@
     },
     {
       "id": "acting-core",
-      "version": "v9.9.2-DIRECT",
+      "version": "v9.9.3-DIRECT",
       "path": "direct-core/Acting与表演规范.md",
-      "sha256": "c8b978e37dcd3bbb24fe8ff665acd40df4fb024816d58dcec636ed0cbaa57514",
+      "sha256": "6e10b464bce5ff4ab5539123ebc66378a66c4852c486a0d79a4f35332233244a",
       "scope": "Acting objectives, obstacles, tactics, stimuli, observable reactions, and action changes"
     },
     {
       "id": "seedance-unified",
-      "version": "v9.9.2-DIRECT",
+      "version": "v9.9.3-DIRECT",
       "path": "direct-core/Seedance统一执行规范.md",
-      "sha256": "1e612753da2307c33e422c11b17d886f7de5a12e7e7291c9a0109aca88b19c14",
+      "sha256": "d1d09614105bc5c8d7482ff6ea28df625d21966a57b0c2a377b0cde1e942faeb",
       "scope": "Prompt Writer plus maintained official sd25-pe 0.1.1 integration"
     },
     {
@@ -40,9 +40,9 @@
     },
     {
       "id": "project-contract-core",
-      "version": "v9.9.2-DIRECT",
+      "version": "v9.9.3-DIRECT",
       "path": "direct-core/项目锁稿与批量质量合同.md",
-      "sha256": "9525d6647551764b25f71316e70802ab3a5c1ff73c5b066c25873f40c311fcb4",
+      "sha256": "3e7592107f1ae114e2dbf0fa2ae2f74fcde3232298693d1fe05732c8c30be6d2",
       "scope": "Locked facts, 15-column contract, version binding, workflow, and external gates"
     },
     {
@@ -64,7 +64,7 @@
       "url": "https://docs.volcengine.com/docs/zh/ark/seedance-2-5-prompt-guide.md",
       "read_date": "2026-12-13",
       "audit_path": "seedance-prompt-compiler/references/official-guide-audit.md",
-      "audit_sha256": "d54d52522f7d0141d296fb8f5263bf370e1e9432d71861b9ddcb875da8ceeb10",
+      "audit_sha256": "84cf7b9b28710f7e58d00190ffadd9f6fd4a72d01314567ad43f011474ad79e6",
       "snapshot_sha256": "52afdf974d86369005dced78ad3e101013b15ce57212679629c0d612d9105d1f",
       "maintained_rule_id": "seedance-unified"
     }

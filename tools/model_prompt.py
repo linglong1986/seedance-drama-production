@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from direct_dialogue import HEADINGS, NATURAL, QUOTE, TIME_WINDOW, VOICE_LINE, sections_of, voice_contract, voice_lines
+from direct_dialogue import HEADINGS, NATURAL, QUOTE, TIME_WINDOW, VOICE_LINE, sections_of, voice_contract, voice_lines, voice_metadata_fields
 from direct_performance import trigger_review
 from direct_pipeline import unbound_tags, check, digest, load, resolve, subtitle_policy_is_explicit, write
 
@@ -26,7 +26,7 @@ def guide_text():
     """Take only method excerpts from the reviewed templates, never their sample settings."""
     sources = (
         (GUIDE.parents[2] / "seedance-acting/references/acting-skill.source.md", (16, 73, 74, 75, 76, 77)),
-        (GUIDE.with_name("seedance-prompt-writer.source.md"), (34, 35, 36, 135, 206, 208)),
+        (GUIDE.with_name("seedance-prompt-writer.source.md"), (34, 35, 36, 60, 135, 150, 206, 208)),
         (GUIDE.with_name("template-v1.2.txt"), (5,)),
         (GUIDE.with_name("template-v1.2-en-notes.md"), (7, 8, 9)),
     )
@@ -165,6 +165,8 @@ def inspect_pair(data, original, model):
     voices = [r for r in rows(parts["声音"]) if VOICE_LINE.match(r)]
     if voices != [r for r in lines if VOICE_LINE.match(r)]:
         errors.append("model_voice_changed")
+    if labels := voice_metadata_fields(model):
+        warnings.append("voice_metadata_in_prompt:" + ",".join(labels))
     source_profiles = set(voice_lines(parts["声音"]))
     for event in data["dialogue"]:
         if (event["speaker"], event["voice_ref"]) not in source_profiles:

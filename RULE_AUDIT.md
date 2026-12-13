@@ -1,3 +1,7 @@
+# G7-RULE-BINDINGS-1.18 角色说话与试声
+
+表演、统一执行与项目合同更新至 v9.9.3-DIRECT。以 [v1.2 英文原稿](seedance-prompt-compiler/references/template-v1.2-en-notes.md)为准，同一模板的中文译稿供对照。新增[试声例](examples/E05-01/tryout.md)和可选档案字段，原 15 键档案、固定原文及旧版示例保持不变。台词前标注这次说法，送模稿不展开字段表。文本比对不能代替回片核听。
+
 # G7-RULE-BINDINGS-1.17 角色音色
 
 表演、统一执行和锁稿合同更新至 v9.9.2-DIRECT，项目清单继续使用 v9.9-DIRECT。按[官方指南复核记录](seedance-prompt-compiler/references/official-guide-audit.md)区分素材指代、现场语气和角色固定音色。新增[试声示例](seedance-acting/references/voice.md)及可选的跨段音色档案和 15 字段模板。保留旧项目批准的短档案和原始资料，不改写历史证据。

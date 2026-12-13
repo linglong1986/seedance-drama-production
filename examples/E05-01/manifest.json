@@ -1,0 +1,92 @@
+{
+  "version": "v9.9-DIRECT",
+  "clip_id": "E05-01",
+  "revision": "R1",
+  "final": "execution.txt",
+  "duration_s": 10,
+  "source_files": [
+    {
+      "path": "locked.md",
+      "kind": "locked_script",
+      "sha256": "5901f0591eaf32503a48d5a06f297013daa7dd01e85467b14d6f6cca545c7af3"
+    },
+    {
+      "path": "voices.json",
+      "kind": "voice_profiles",
+      "sha256": "fc2c4fbd0358eb25891654684c272a4ca0b80815e6d03c51ab1e505d04f47c4c"
+    }
+  ],
+  "dialogue": [
+    {
+      "id": "D01",
+      "kind": "台词",
+      "speaker": "许宁",
+      "text": "我把钥匙放在门口了，你回来记得拿。",
+      "voice_ref": "“四十来岁的女声，普通话里带一点江淮口音。嗓音偏低，尾音有点沙，平时说话温和，不紧不慢，越急声音反倒越轻。”",
+      "screen_position": "画内",
+      "time": [
+        2,
+        7
+      ],
+      "time_mode": "window"
+    }
+  ],
+  "shots": [
+    {
+      "id": "shot-01",
+      "time": [
+        0,
+        10
+      ]
+    }
+  ],
+  "assets": [],
+  "subtitle_policy": "NONE",
+  "continuity": {
+    "in": "许宁在客厅沙发上，手机在右手。",
+    "out": "许宁听过卧室的动静，手机已放回膝上。"
+  },
+  "external_gates": [
+    {
+      "id": "actual_image_binding",
+      "status": "OPEN"
+    },
+    {
+      "id": "generation_entry_compatibility",
+      "status": "OPEN"
+    },
+    {
+      "id": "generated_clip_review",
+      "status": "OPEN"
+    },
+    {
+      "id": "subtitles",
+      "status": "OPEN"
+    },
+    {
+      "id": "sound",
+      "status": "OPEN"
+    },
+    {
+      "id": "lip_sync",
+      "status": "OPEN"
+    },
+    {
+      "id": "frame_sync",
+      "status": "OPEN"
+    },
+    {
+      "id": "edit_and_cross_clip_acceptance",
+      "status": "OPEN"
+    }
+  ],
+  "delivery": "model_prompt",
+  "performance_cues": {
+    "shot-01": [
+      "床板轻响一下",
+      "瞥向门缝",
+      "把手机往嘴边凑了凑",
+      "松开拇指"
+    ]
+  }
+}

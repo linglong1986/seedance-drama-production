@@ -67,11 +67,30 @@ def voice_lines(text):
     return [match.groups() for line in text.splitlines() if (match := VOICE_LINE.fullmatch(line))]
 
 
+VOICE_SCHEMA = Path(__file__).resolve().parents[1] / "schemas/voice_profiles.schema.json"
+PROFILE_LABEL = re.compile(r'(?<![A-Za-z0-9_])"?([a-z][a-z_]+)"?\s*[:：=]')
+
+
+def voice_metadata_fields(text):
+    """Spot literal roster labels, not the number of adjectives or acting quality."""
+    labels = set()
+    for line in text.splitlines():
+        if NATURAL.search(line) or CANONICAL.match(line):
+            continue
+        labels.update(PROFILE_LABEL.findall(line))
+    if not labels:
+        return []
+    fields = json.loads(VOICE_SCHEMA.read_bytes())["$defs"]["profile"]["properties"]
+    # A single English heading like "Language:" is ambiguous. A JSON key
+    # containing an underscore or several different profile keys warrant review.
+    known = labels.intersection(fields)
+    return sorted(known) if len(known) > 1 or any("_" in key for key in known) else []
+
+
 def read_voice_roster(sources, issues):
     """Read complete, already hash-checked JSON documents. A clip may use a subset of the cast."""
     from jsonschema import Draft202012Validator
-    schema = Path(__file__).resolve().parents[1] / "schemas/voice_profiles.schema.json"
-    validator = Draft202012Validator(json.loads(schema.read_bytes()))
+    validator = Draft202012Validator(json.loads(VOICE_SCHEMA.read_bytes()))
     roster, ids = {}, set()
     for source in sources:
         if source.get("line_range") is not None:

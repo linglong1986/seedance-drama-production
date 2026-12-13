@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 from direct_dialogue import (HEADINGS, QUOTE, align_split_dialogue, dialogue_records, dialogue_diagnostics,
-                             sections_of, shots_of, voice_contract, voice_lines)
+                             sections_of, shots_of, voice_contract, voice_lines, voice_metadata_fields)
 from direct_performance import design_notice, performance_diagnostics, trigger_review
 from episode_rhythm import episode_id_for_clip, read_plan
 
@@ -159,6 +159,8 @@ def check(manifest):
         # Old inline-only ledgers have no separate profile lines. Preserve their existing checks.
         separate = data["version"] == VERSION or voice_sources or voice_lines(sound)
         errors.extend(voice_contract(data["dialogue"], voice_sources, sound if separate else None))
+        if labels := voice_metadata_fields(sound):
+            review.append({"code": "voice_metadata_in_prompt", "fields": labels})
         if any(voice_lines(body) for title, body in parts if title != "声音"):
             errors.append({"code": "fixed_voice_outside_sound"})
         actual_dialogue = align_split_dialogue(data["dialogue"], dialogue_records(text))

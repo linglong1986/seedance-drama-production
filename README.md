@@ -10,7 +10,9 @@
 
 [音色锁定与字段表](seedance-acting/references/voice.md) · [可填写模板](seedance-acting/references/voice-profile.template.json) · [JSON Schema](schemas/voice_profiles.schema.json)
 
-9 个声音特征描述声音，6 个锁定字段标识角色、版本、审批依据和固定原文。每段从发声名单取档案。一个人说两句，声音栏只列一行，具体语气跟各自的台词。一直沉默的人不列音色。
+先看[许宁留语音的十五栏](examples/E05-01/execution.txt)和[可直接试的送模稿](examples/E05-01/model_prompt.txt)。她怕吵醒隔壁的孩子，床板一响，手机凑近了，声音也轻下来。[对照试声](examples/E05-01/tryout.md)给出一次只改一处的听法。
+
+以 v1.2 英文原稿为参照，中文为同稿译本。16 个描述维度、6 个可选试声项用于建档，6 个锁定字段管理身份、版本、状态、依据与原文。[许宁的档案](examples/E05-01/voices.json)保留了未知项。实际声音栏每个有词者只列一行批准原文，具体语气随台词走。原 15 键档案和已批准的短音色照旧可用。
 
 需要跨段自动对照时，参考[第一段](examples/E03/E03-01.json)和[第二段](examples/E03/E03-02.json)，将同一份[音色档案](examples/E03/voices.json)及其 SHA256 绑定到 `source_files`，类型为 `voice_profiles`。使用 `requirements.txt` 中的依赖校验档案。每个有词角色在声音栏独占一行“姓名固定音色：原文”。工具在创作前核对每句 `voice_ref`，完成后再对照【声音】与送模稿。已有清单可继续使用，未绑定共享档案时需人工对照跨段音色。
 
@@ -20,10 +22,11 @@
 
 | 场景 | 原稿 | 送模稿里要看什么 |
 | --- | --- | --- |
+| 留语音 | [十五栏](examples/E05-01/execution.txt) | [现场声](examples/E05-01/model_prompt.txt)里，许宁听到隔壁动静，后半句放轻了，声音身份照旧。 |
 | 门口 | [十五栏](seedance-prompt-compiler/references/template-v9.7.txt) | [一镜到底](examples/E02-01/model_prompt.txt)里，林夏听着还在走，周远见她停步才放轻尾音。 |
 | 合影 | [十五栏](examples/E04-01/execution.txt) | [三镜](examples/E04-01/model_prompt.txt)保留两次画外提醒。观众先看见母亲摊手，女儿后看见。 |
 
-按[四份材料对照](seedance-prompt-compiler/references/template-v1.2-en-notes.md)复核，再做[送模前整理](seedance-prompt-compiler/references/model-prompt.md)。只复制送模正文，画幅、总时长等在生成入口设置。火山方舟[接口说明](https://docs.volcengine.com/docs/zh/ark/create-video-generation-task-api.md)建议中文不超过 500 字、英文不超过 1000 词。超出时提示复查，保留完整原话与必要动作。
+按[表演与模板对照](seedance-prompt-compiler/references/template-v1.2-en-notes.md)复核，再做[送模前整理](seedance-prompt-compiler/references/model-prompt.md)。只复制送模正文，画幅、总时长等在生成入口设置。火山方舟[接口说明](https://docs.volcengine.com/docs/zh/ark/create-video-generation-task-api.md)建议中文不超过 500 字、英文不超过 1000 词。超出时提示复查，保留完整原话与必要动作。
 
 批量任务默认照旧。要同时生成送模稿，在登记前给相应 Clip 的 manifest 增加 `"delivery": "model_prompt"`。同一次创作给出两份稿，十五栏仍是冻结候选。运行目录和 ZIP 的 `送模/集号-段号/版本/` 内另存依据和对照报告。对照失败时标记 `BLOCKED`，不导出可复制的送模稿。通过后另存 `model_prompt.txt`，仍需人工对照表演、构图、动作和末态。G7 回执继续绑定十五栏。
 
