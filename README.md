@@ -4,7 +4,7 @@
 
 [技能入口](SKILL.md) · [专业能力继承审计](references/DIRECTION_AUDIT.md) · [导演选案](seedance-director/references/scene-direction.md) · [历史修订](RULE_AUDIT.md) · [门口戏示例](seedance-prompt-compiler/references/template-v9.7.txt) · [官方指南核读](seedance-prompt-compiler/references/official-guide-audit.md) · [整集导出](seedance-g7-reviewer/references/review-pack-export.md) · [外审后修订](references/external-g7-revision.md)
 
-**从点子或小说开始**　可单独安装 [中文编剧技能 screenplay-writer](screenplay-writer/README.md)，完成原创、改编、分集、台词精修与审稿。确认锁稿后再进入制作流程。
+**从点子或小说开始**　可单独安装 [中文编剧技能 screenplay-writer](https://github.com/linglong1986/screenplay-write)，完成原创、改编、分集、台词精修与审稿。确认锁稿后再进入制作流程。
 
 ## 保留十五栏，另出送模稿
 

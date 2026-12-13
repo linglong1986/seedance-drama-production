@@ -1,3 +1,0 @@
-# Preserve the content review digest and the upstream license across checkouts.
-references/review-source.md -text
-references/Humanizer-zh-LICENSE.txt -text
