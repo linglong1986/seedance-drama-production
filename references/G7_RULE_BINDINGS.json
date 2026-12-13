@@ -14,14 +14,14 @@
       "id": "director-core",
       "version": "v9.9-DIRECT",
       "path": "direct-core/导演分镜与摄影核心规范.md",
-      "sha256": "aef2cae459be534b3c51445cd5a2eb5ef8ba6b83a5b6d7d295a54e26f489bd8c",
+      "sha256": "53df5aef2881024b7f1cb55c44fbb65e2388d5f0cf355e7f2f115efe425398ff",
       "scope": "Director, cinematography, shot motivation, editing logic, and shot continuity"
     },
     {
       "id": "acting-core",
       "version": "v9.9-DIRECT",
       "path": "direct-core/Acting与表演规范.md",
-      "sha256": "8efe4e144669e36b553592fcd981753a602f8d055b549419cde19d4d1e98d704",
+      "sha256": "bfe77a58bab8277253a623d4ecd7fe47b7de7298178e6019cc58c9962cf753ab",
       "scope": "Acting objectives, obstacles, tactics, stimuli, observable reactions, and action changes"
     },
     {
