@@ -1,0 +1,47 @@
+{
+  "source_map_sha256": "53224c20c9c94328c52a4e7abb79852072e6e94958aa9930963cff4288c25c30",
+  "mapped_sources": [
+    {
+      "id": "S1",
+      "original": "场景设计-Locations.skill!higgsfield-locations/SKILL.md",
+      "path": "seedance-location-designer/references/higgsfield-locations.source.md",
+      "sha256": "b032143fdaa6cbb7686bbe950b5703dcf097a9bb88901e002588948681f509e7"
+    },
+    {
+      "id": "S2",
+      "original": "directing-workflow.md",
+      "path": "seedance-director/references/directing-workflow.source.md",
+      "sha256": "779e10950cc2a6cec403cc5ec21080435db73c9e45f1ad6e96c197c4bc6d4f32"
+    },
+    {
+      "id": "S3",
+      "original": "表演acting-skill.md",
+      "path": "seedance-acting/references/acting-skill.source.md",
+      "sha256": "982a77beee3d0662172b54d213a68b46aa4ba59226a3651336c3caa45daebda0"
+    },
+    {
+      "id": "S4",
+      "original": "提示词编译 - Seedance 2.5 Prompt Writer.md",
+      "path": "seedance-prompt-compiler/references/seedance-prompt-writer.source.md",
+      "sha256": "a88d9fcc910e4e691719e1f0d24c22684c00eec591a976d97823b599f392afd6"
+    },
+    {
+      "id": "S5",
+      "original": "提示词模板_v1.2_模型约束修正版.txt",
+      "path": "seedance-prompt-compiler/references/template-v1.2.txt",
+      "sha256": "eef0825f165df3455480a5ad7909a127aaa1a0f98aa8e3408f0ed9f7bdaad815"
+    }
+  ],
+  "reference_sha256": {
+    "references/00_剧本-分镜-提示词编译-审查工作流_v9.4_通用版_交付版.md": "bfe2cb53223dff7c0c002196b137eb2c38ca3a178bd31c3667d8a19e3ceed525",
+    "references/编剧+分镜- Short Drama Screenwriter.md": "717dc02e98cd1ed822098bdbb2d13046186ae066514c250f6d987eedd0d26196",
+    "references/真人短剧通用微表情库.md": "2da4506c72e7a0077093fc8e1eb9aa9a64a400e75e67b141bb63c561e840d8d2",
+    "references/提示词编译 - Seedance 2.5 Prompt Writer.md": "a592767a28f49df6cd525abf95a0d635d73dca5a9fcd58a267d972adae0f6c70",
+    "references/vendor/sd25-pe/SKILL.md": "ee04557ba9a1c9f5517b574e24fc73d0022b22254373074db4c11f3d0635ea57",
+    "references/vendor/Humanizer-zh/SKILL.md": "dc87c4a46ba0ac587db9328cfd532fab6984884d2f3e288051ada1141c337c0d",
+    "references/vendor/Humanizer-zh/LICENSE": "4a02596d4fbad0e71215c7ce107fb13056ee2ad1f02a8ca778399c356fa04843",
+    "SEEDANCE25_DYNAMIC_CONSTRAINTS_R2.md": "37d97dfd03fa8941a075c05796b531d03068578fbf18dda5c516736656530241",
+    "official_prompt_guide_rule_increment.md": "1c60d017622aed95ee2ac71ec5dd5f2172a5f85cc9e45e258e41a606d194eeb6",
+    "references/v9.5.3_DIRECT批量质量保障.md": "107e89b013f6e8d1d7384e914db2ff7268a7a4dbf4c7ab58c67fb37866ccedb1"
+  }
+}

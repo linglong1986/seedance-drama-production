@@ -6,6 +6,12 @@
 
 **从点子或小说开始**　可单独安装 [中文编剧技能 screenplay-writer](https://github.com/linglong1986/screenplay-write)，完成原创、改编、分集、台词精修与审稿。确认锁稿后再进入制作流程。
 
+## 规则从哪里读
+
+日常使用从 [SKILL.md](SKILL.md) 进入。编译和 G7 共用[同一份清单](references/G7_RULE_BINDINGS.json)，五份核心规范在 `direct-core/`，第六份是[场景设计合同](seedance-location-designer/references/stage-contract.md)。查旧配置见[历史入口](direct-core-contract.md)。[来源复核](references/DIRECTION_AUDIT.md)说明如何按需导出完整迁移表。
+
+如果用 ZIP 手动更新，请解压到新目录，保留原安装和项目文件。直接覆盖旧目录会留下新版已移除的文件。
+
 ## 相邻 Clip 怎样接镜
 
 **按实际播序，前段末镜的落幅和后段首镜的起幅必须换景别。** 编译中间一段时，开头对照上一段的结尾，结尾再对照下一段的开头。推拉镜头看切点当时的画面。只改焦距、机位或景别名称，观众看到的人物大小几乎没变，仍要重排。
@@ -141,5 +147,7 @@ python -m unittest discover -s tests -v
 2. 首次设计只有允许范围时使用 `time_mode: "window"`。已有批准起止时使用 `time_mode: "exact"`。同一句话锁定出现两次时登记两个不同 ID。
 3. 只写文本可以在编译后停止。整集任务按[导出说明](seedance-g7-reviewer/references/review-pack-export.md)登记和冻结。`run` 需要已登录的 Codex CLI，会调用模型进行创作。G7 独立外审由另一个 ChatGPT 上下文完成。
 4. 收到外审 JSON 后按[修订流程](references/external-g7-revision.md)建立意见索引。核对 `report_validation` 和证据边界，再按授权修订。`dialogue` 将原文、说话人、时间差异与 `performance_changes` 中的表演变化分开列出。程序不会给出生产发布批准。
+
+DIRECT manifest 可用 `fov_comparison` 绑定同版资料。例如 `{"shot_ir":"shot-ir.json","compiler_packet":"compiled.json","design":"design.json","continuity":["segments.json"],"versions":["r0.json","r1.json"]}`。路径相对 manifest，前两项必填。运行 `check` 或 `run` 会将比对结论和输入绑定写入核验。没有 Shot IR 时单列 `NOT_RUN`，实际影像及独立审查按项目门禁验收。
 
 **公开仓库使用提醒**　项目锁稿、回片、语音、运行记录和外审 ZIP 留在项目私有工作区。外审包可能包含所列源文件全文及本地路径，提交审查前检查授权范围。上游资料保留各自的来源和许可说明。

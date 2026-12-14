@@ -6,13 +6,25 @@
 
 ## 文件和执行边界
 
-- 新上传的编剧分镜、原始 ZIP 内的同名文件与仓库副本逐字节相同，SHA256 为 `717dc02e98cd1ed822098bdbb2d13046186ae066514c250f6d987eedd0d26196`。[旧清单](v9.5.3_依赖与版本.json)将它登记为来源。其余两个后续附件只取可迁移的导演原则，原件及第三方资料库不随仓库发布。
-- [原迁移表](SOURCE_RULE_MAP.csv)覆盖场景 74 行、导演 45 行、表演 124 行、Writer 374 行、模板 634 行。1,251 行均核对内容及文件摘要。该表没有登记上面那份编剧分镜。表明原稿留存的 `EXACT_COPY` 不能证明创作调用。
-- 旧清单共 21 个依赖，其中 18 个在原 ZIP 和本次工作树均能核对。`direct`、`direct-dialogue`、`direct-runtime` 三个旧工具摘要在上传的原 ZIP 就已经不符。保留旧记录，不能据此证明历史程序可复现。现行代码按 Git 提交识别。
+- 新上传的编剧分镜、原始 ZIP 内的同名文件与仓库副本逐字节相同，SHA256 为 `717dc02e98cd1ed822098bdbb2d13046186ae066514c250f6d987eedd0d26196`。[来源清单](SOURCE_MANIFEST.json)保留该文件的校验值。其余两个后续附件只取可迁移的导演原则，原件及第三方资料库不随仓库发布。
+- [原迁移表](https://github.com/linglong1986/seedance-drama-production/blob/ac16b5eab7e071341d1cbf842f317d5bd1f67672/references/SOURCE_RULE_MAP.csv)覆盖场景 74 行、导演 45 行、表演 124 行、Writer 374 行、模板 634 行。1,251 行均核对内容及文件摘要。该表没有登记上面那份编剧分镜。表明原稿留存的 `EXACT_COPY` 不能证明创作调用。
+- [清理前的仓库](https://github.com/linglong1986/seedance-drama-production/tree/ac16b5eab7e071341d1cbf842f317d5bd1f67672)中，v9.5.3 旧清单共 21 个依赖，其中 18 个在原 ZIP 和当时的工作树均能核对。`direct`、`direct-dialogue`、`direct-runtime` 三个旧工具摘要在上传的原 ZIP 就已经不符。保留旧记录，不能据此证明历史程序可复现。现行代码按 Git 提交识别。
 - [实际运行入口](../tools/direct_runtime.py)的 `rule_plan` 从[六项规则绑定](G7_RULE_BINDINGS.json)加载正文，`creation_prompt` 与 `g7_prompt` 共享同一版本。每段的项目依据另由 `source_files` 传入。历史工作流和示例不默认全文加载。单段创作不会自行读取同集其他任务的私有文件。
 - 下表按有独立决策意义的条目或同类案例分组。**已有**表示基线已覆盖，**补回**指这次写入执行或交接规则，**按需**只随对应阶段和资料启用，**改用**列出现行裁决，**留档**不进入默认流程。原文逐行保真与导演判断分开核验。
 
 [导演](../direct-core/导演分镜与摄影核心规范.md) · [表演](../direct-core/Acting与表演规范.md) · [编译](../direct-core/Seedance统一执行规范.md) · [表达](../direct-core/自然语言表达规范.md) · [合同](../direct-core/项目锁稿与批量质量合同.md) · [空间](../seedance-location-designer/references/stage-contract.md) · [外审](../G7审查writing-block.md)
+
+### 离线复核原文
+
+仓库只保存五份原文及其映射信息。需要原来的 1,251 行 CSV 时，从项目根目录执行以下命令，指定一个新文件。
+
+```sh
+python tools/source_rule_map.py work/SOURCE_RULE_MAP.csv
+```
+
+工具先核对原文 SHA256，再按原顺序还原章节、行号和内容，核对整个 CSV 的原始字节后才写入。复核不需要 Git 历史或联网，也不会在编译时生成这张表。
+
+表演原文和中文模板各保留所属阶段的一份。两份 Writer 内容不同，均予保留。旧 Writer 只更新了通往中文模板的相对链接，回归测试另核对改链接前的文件摘要。官方依据见 [sd25-pe 归档清单](vendor/sd25-pe/OFFICIAL_ARCHIVE_MANIFEST.json)。[Humanizer-zh](https://github.com/op7418/Humanizer-zh/tree/f4518a8eab97b8bfebc66a89d34320a89bef6930) 保留 [MIT 许可](vendor/Humanizer-zh/LICENSE)。
 
 ## 一　[Short Drama Screenwriter](编剧+分镜-%20Short%20Drama%20Screenwriter.md)
 

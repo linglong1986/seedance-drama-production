@@ -68,9 +68,22 @@ class DirectContractTests(unittest.TestCase):
         self.data["external_gates"] *= 2
         self.assertIn("external_gate_duplicate_or_invalid", self.codes())
 
+    def test_legacy_versions_load_only_current_bindings(self):
+        current = runtime.rule_bindings(runtime.rule_plan({}))
+        for version in direct.SUPPORTED_MANIFEST_VERSIONS:
+            with self.subTest(version=version):
+                self.data["version"] = version
+                self.assertFalse(self.codes())
+                self.assertEqual(runtime.rule_bindings(runtime.rule_plan(self.data)), current)
+        old = dict(id="acting-core", path="references/direct-core/Acting与表演规范.md")
+        with self.assertRaisesRegex(ValueError, "task_rule_reference_binding_mismatch:acting-core"):
+            runtime.rule_plan({"version": "v9.5.3-DIRECT", "rule_refs": [old]})
+
     def test_rule_versions_and_source_hashes(self):
         model = direct.load(ROOT / "references/G7_RULE_BINDINGS.json")["official_model"]
-        self.assertTrue((ROOT / model["source_manifest"]).is_file())
+        archive = direct.load(ROOT / model["source_manifest"])
+        self.assertEqual(archive["official_skill"], model["name"])
+        self.assertEqual(archive["files"][0]["source_sha256"], model["rule_source_sha256"])
         self.assertEqual(direct.digest(ROOT / "references/vendor/sd25-pe/SKILL.md"), model["rule_source_sha256"])
         increment = model["web_increment"]
         self.assertEqual(direct.digest(ROOT / increment["audit_path"]), increment["audit_sha256"])

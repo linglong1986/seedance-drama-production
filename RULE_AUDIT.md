@@ -1,3 +1,7 @@
+# G7-RULE-BINDINGS-1.20 核心规范去重
+
+[六项执行规则](references/G7_RULE_BINDINGS.json)的版本、路径和 SHA256 均未改变。官方技能来源直接指向随附的归档清单。v9.5.3 历史副本和旧调度配置见[历史入口](direct-core-contract.md)。表演原文和中文模板各保留一份，[来源映射](references/DIRECTION_AUDIT.md)可离线逐字节重建。项目清单版本及外审响应结构沿用原约定。
+
 # G7-RULE-BINDINGS-1.19 跨段景别和逐句表演
 
 导演、表演、统一执行和项目合同更新至 v9.9.4-DIRECT。按[中英文同稿核对记录](seedance-prompt-compiler/references/template-v1.2-en-notes.md)补充微表情的触发与延续、声画反差、重复台词和目标语试读。新增[试排](seedance-acting/references/reaction-beats.md)与[相邻段景别检查](seedance-g7-reviewer/references/review-pack-export.md)，从分镜、编译到送模和外审核对切点。保留原始模板、历史快照、十五栏、v9.9-DIRECT 项目清单和 G7 响应结构。节拍表景别和逐句核对字段均可选。

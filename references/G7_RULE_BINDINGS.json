@@ -1,5 +1,5 @@
 {
-  "manifest_version": "G7-RULE-BINDINGS-1.19",
+  "manifest_version": "G7-RULE-BINDINGS-1.20",
   "coverage_version": "G7-COVERAGE-1.3",
   "required_rule_ids": [
     "director-core",
@@ -59,7 +59,7 @@
     "integration_rule_id": "seedance-unified",
     "rule_source_sha256": "ee04557ba9a1c9f5517b574e24fc73d0022b22254373074db4c11f3d0635ea57",
     "maintained_rule_id": "seedance-unified",
-    "source_manifest": "references/v9.5.3_依赖与版本.json",
+    "source_manifest": "references/vendor/sd25-pe/OFFICIAL_ARCHIVE_MANIFEST.json",
     "web_increment": {
       "url": "https://docs.volcengine.com/docs/zh/ark/seedance-2-5-prompt-guide.md",
       "read_date": "2026-12-13",

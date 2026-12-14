@@ -1,8 +1,12 @@
 """Reproduce the source audit independently of the DIRECT prompt payload."""
 import csv
 import hashlib
+import io
 import json
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 from urllib.parse import unquote
@@ -13,8 +17,15 @@ REF = ROOT / "references"
 
 class DirectionSourceTests(unittest.TestCase):
     def test_source_map_reconstructs_five_copies(self):
-        with (REF / "SOURCE_RULE_MAP.csv").open(encoding="utf-8-sig", newline="") as fh:
-            rows = list(csv.DictReader(fh))
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "audit" / "rules.csv"
+            subprocess.run([sys.executable, str(ROOT / "tools/source_rule_map.py"), str(output)],
+                           cwd=temp, check=True)
+            csv_data = output.read_bytes()
+        # Pin the entire original export, including sections, row IDs, BOM and line endings.
+        self.assertEqual(hashlib.sha256(csv_data).hexdigest(),
+                         "53224c20c9c94328c52a4e7abb79852072e6e94958aa9930963cff4288c25c30")
+        rows = list(csv.DictReader(io.StringIO(csv_data.decode("utf-8-sig"), newline="")))
         self.assertEqual(len(rows), 1251)
         targets = {row["目标文件"] for row in rows}
         self.assertEqual(len(targets), 5)
@@ -29,13 +40,30 @@ class DirectionSourceTests(unittest.TestCase):
                 self.assertEqual((int(row["原始行号"]), int(row["目标位置"])), (n, n))
                 self.assertEqual(row["原始规则内容"], line, row["Rule ID"])
 
-    def test_preserved_sources_match_historical_manifest(self):
-        legacy = json.loads((REF / "v9.5.3_依赖与版本.json").read_text(encoding="utf-8"))
-        # The legacy scripts evolved independently. Their old digests cannot attest the active tools.
-        archives = [r for r in legacy["dependencies"] if not r["path"].startswith("tools/")]
-        self.assertEqual(len(archives), 18)
-        for row in archives:
-            self.assertEqual(hashlib.sha256((ROOT / row["path"]).read_bytes()).hexdigest(), row["sha256"], row["id"])
+    def test_preserved_sources_and_writer_link(self):
+        index = json.loads((REF / "SOURCE_MANIFEST.json").read_bytes())
+        self.assertEqual(len(index["reference_sha256"]), 10)
+        for path, sha in index["reference_sha256"].items():
+            self.assertEqual(hashlib.sha256((ROOT / path).read_bytes()).hexdigest(), sha, path)
+        # The historical Writer differs from the current one. Only the template link moved.
+        writer = (REF / "提示词编译 - Seedance 2.5 Prompt Writer.md").read_bytes()
+        original = writer.replace(b"(../seedance-prompt-compiler/references/template-v1.2.txt)",
+                                  "(提示词模板_v1.2_模型约束修正版.txt)".encode())
+        self.assertEqual(hashlib.sha256(original).hexdigest(),
+                         "7341c06113ef12f4032d533fb27733aa8652868b78e576b8892d603b4130a736")
+
+    def test_one_copy_of_each_core_rule_and_mapped_source(self):
+        manifest = json.loads((REF / "G7_RULE_BINDINGS.json").read_bytes())
+        core = {ROOT / row["path"] for row in manifest["rules"] if row["path"].startswith("direct-core/")}
+        self.assertEqual(len(core), 5)
+        self.assertEqual(core, set((ROOT / "direct-core").glob("*.md")))
+        for path in core:
+            self.assertFalse((REF / "direct-core" / path.name).exists(), path.name)
+        index = json.loads((REF / "SOURCE_MANIFEST.json").read_bytes())
+        originals = {row["sha256"] for row in index["mapped_sources"]}
+        for path in REF.iterdir():
+            if path.is_file() and path.suffix in (".md", ".txt"):
+                self.assertNotIn(hashlib.sha256(path.read_bytes()).hexdigest(), originals, path)
 
     def test_screenwriter_and_stage_audit_ranges_cover_sources(self):
         text = (REF / "DIRECTION_AUDIT.md").read_text(encoding="utf-8")
@@ -60,6 +88,7 @@ class DirectionSourceTests(unittest.TestCase):
 
     def test_guidance_links_and_stage_order(self):
         for page in [ROOT / "README.md", ROOT / "SKILL.md", REF / "DIRECTION_AUDIT.md",
+                     ROOT / "direct-core-contract.md", REF / "提示词编译 - Seedance 2.5 Prompt Writer.md",
                      ROOT / "seedance-director/references/scene-direction.md",
                      ROOT / "seedance-director/references/framing.md",
                      *ROOT.glob("examples/E04-01/*.md"),
@@ -68,6 +97,6 @@ class DirectionSourceTests(unittest.TestCase):
             text = page.read_text(encoding="utf-8")
             for target in re.findall(r"\]\(([^)]+)\)", text):
                 if "://" not in target:
-                    self.assertTrue((page.parent / unquote(target)).is_file(), (page, target))
+                    self.assertTrue((page.parent / unquote(target.partition("#")[0])).is_file(), (page, target))
         skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("场景图设计（默认文字布局） → 导演分镜", skill)
