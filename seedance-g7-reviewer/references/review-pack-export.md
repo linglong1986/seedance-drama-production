@@ -73,6 +73,8 @@ python tools/g7_review_pack.py package-spec.json
 
 导出器自动加入根目录完整 `G7审查writing-block.md`、六项同版哈希绑定维护规则、规则清单、覆盖矩阵、Reviewer 合同及两份 response schema。`schemas/g7_episode_response.schema.json` 用于整集响应，其中 `reviews[].response` 使用 `schemas/g7_response.schema.json`。每个 Clip 保留逐镜专业审核粒度。
 
+新包 `依据/<Clip>/<revision>/loaded_bindings.json` 的 `creation_selection` 仅记录创作模型收到的规则范围。`omitted_lines` 按原文件行号从 1 计，含首尾。以输入文本统一换行后的 UTF-8 字节核对 `sent_sha256`。外审仍按完整 `rules` 和 `ruleset_sha256` 查阅原文，跨段接镜、台词及声音门禁按实际依据检查。旧包没有该记录时保留原有证据。
+
 ## 文件清单与完整性
 
 复制前生成 `FILE_MANIFEST.csv`，记录每个成员来源、用途、必要性、类型、大小及源 SHA256。复制后填写归档 SHA256。`SHA256SUMS.txt` 记录包内成员 SHA256、大小和 CRC32。压缩后逐成员重算 SHA256、比较 ZIP CRC 并核对成员集合。

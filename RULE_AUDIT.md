@@ -1,3 +1,7 @@
+# DIRECT 按 Clip 选取创作规则
+
+[创作输入](tools/creation_rules.py)按发声和素材清单选择原文。适用范围固定到已核对的六项规则版本、路径和摘要。规则集有变时先回到完整输入，重新核对行范围和回归结果后才更新适用摘要。项目明确绑定的规则、完整性检查、G7-RULE-BINDINGS-1.20 及审查包正文保持原样。详见[使用说明](README.md)。
+
 # G7-RULE-BINDINGS-1.20 核心规范去重
 
 [六项执行规则](references/G7_RULE_BINDINGS.json)的版本、路径和 SHA256 均未改变。官方技能来源直接指向随附的归档清单。v9.5.3 历史副本和旧调度配置见[历史入口](direct-core-contract.md)。表演原文和中文模板各保留一份，[来源映射](references/DIRECTION_AUDIT.md)可离线逐字节重建。项目清单版本及外审响应结构沿用原约定。

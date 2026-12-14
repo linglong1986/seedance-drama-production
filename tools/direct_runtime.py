@@ -11,6 +11,7 @@ from pathlib import Path
 
 import direct_pipeline as direct
 from clip_framing import conflicting_plan
+from creation_rules import select_rules
 from episode_rhythm import episode_report, read_plan
 from g7_validation import RECEIPT_VERSION, RESPONSE_COVERAGE_VERSION, validate_g7_response
 
@@ -293,7 +294,55 @@ def creation_outputs(response, directory):
     return prompt
 
 
-def creation_prompt(contract, sources, rules):
+def clip_contract(data):
+    return {k: v for k, v in data.items() if k not in {"design", "final", "rule_refs", "creation_rule_mode"}}
+
+
+def creation_prompt(data, sources, rules, *, audit=None):
+    """Render the model input without mutating the source bindings or G7 evidence."""
+    contract = clip_contract(data)
+    rules, selection = select_rules(data, rules, ruleset_digest(rule_bindings(rules)))
+    if audit is not None:
+        audit.update(selection)
+    omitted = selection["omitted_groups"]
+    asset = (
+        "按实际上传顺序，每份人物素材独立一行写‘人物名人物参考：素材引用；职责’，同一人可有多份不同参考。"
+    ) if "media" not in omitted else "本段未登记上传素材，不补造素材引用。"
+    if "speech" in omitted:
+        offscreen = ""
+        rehearsal = ("先读完整场和绑定的导演设计、acting_plan。按原有走位试排无词戏，先说清谁在做什么，"
+                     "受何刺激才继续、停住或改变做法。动作行写姓名和起止。保留有目的的静止，不另加道具或事件。")
+        delivery = ("本段发声清单为空。以动作、微表情和有目的的等待推进，保留锁定的环境声、动作声及声音接缝。"
+                    "不增加台词、心声、旁白、代说口型或固定音色行。锁稿要求发声时报告清单冲突，停止编译。")
+        speech = voice = ""
+        sound_and_subtitles = "按项目要求核实字幕限制，使用参考视频时核对原片字幕。回片前保持待验。\n"
+    else:
+        offscreen = "画外对白同时写清画内所见，别让听者代说。重复原句按现场变化试声，不另加词或次数。"
+        rehearsal = (
+            "先读完整场和绑定的导演设计、acting_plan。排一次无声的戏，再把台词放回动作中。"
+            "按锁稿看谁正做什么，谁受何刺激继续、受阻或改做法，对手如何接住，结果怎样接到下一拍。"
+            "说话人和听者都要有事可做，固定机位和首帧不自动锁住演员。保留有目的的静止及已批走位。"
+            "禁止凭空加道具或事件。先概括连续动作，少数关键处写细节，精准动作参考只指定所借部分。"
+            "动作与发声分行，可同时发生。动作跨句只写一次，动作行写姓名和起止，勿逐句停工摆手势。"
+        )
+        delivery = (
+            "delivery_cue 只对应当句演法。用目标语试读，核对已提供的 read_aloud_s，不挤压锁定发声窗。"
+            "按现场反馈挑最听得出的起音、停连或收声写在原句前，不统一套用情绪标签。\n"
+        )
+        speech = (
+            "按 dialogue.kind 区分台词、心声和旁白。画外对白可被现场听者听见，心声不能代替现场提醒。"
+            "一次发声写‘起止秒 人物台词（画内或画外、当场语气）：「原文」’。"
+            "performance_triggers 只约束已登记的动作，after_dialogue 指指定发声结束后才开始。"
+            "dialogue.time_mode=exact 保留起止和小数秒，window 或未填时在批准范围内安排。"
+        )
+        voice = (
+            "按本 Clip 发声名单在声音栏逐人写一次‘人物名固定音色：原文’，逐字使用 voice_ref。"
+            "画外、电话、心声与旁白有词也列，纯听者不列。不要拼接档案字段。先明确这句话说给谁，现场什么事影响说法。只有当句需要的读音、轻重或停顿写在原话前，避免逐字分拍。"
+        )
+        sound_and_subtitles = (
+            "字幕按官方建议降低风险但不承诺消除，台词情绪置于台词前，台词后不复述或追加动作表情。"
+            "固定音色按角色绑定并跨镜、跨Clip和情绪变化继承，实际音频编号及用途映射准确。\n"
+        )
     extra = contract.get("delivery") == "model_prompt"
     output = ("一次返回 execution_prompt、postproduction_notes 和 model_prompt。"
               "execution_prompt 是十五栏原稿，model_prompt 按末尾指南整理。"
@@ -311,34 +360,22 @@ def creation_prompt(contract, sources, rules):
         "先建立或复核文字空间图，再做导演分镜和选机位。沿用绑定的 location_map 或源内布局，查通路、遮挡和可见面。"
         "未制图也要完成空间核对，不生成新图，不把地图当作上传素材。"
         "关键变化先试同框。检查画幅边缘、前后遮挡和焦点。能在镜内读清就留镜，需要切时接住前一动作，交代新信息。"
-        "画外对白同时写清画内所见，别让听者代说。重复原句按现场变化试声，不另加词或次数。"
+        + offscreen +
         "首段看可见阻碍，中段看关系或信息推进，集尾按连载或完结处理。片段不假定是整集。"
         "不提前泄露后段信息，不改锁稿，不把选案、节拍分析和审查术语写进执行词。\n"
         "按实际播序核对相邻 Clip。前段末镜落幅与后段首镜起幅必须换景别，动作、视线、手位、情绪接续。"
         "整段直拼时对照节拍表中已给的 first_size、last_size。光学与景别按镜号逐行写主体和取景上下沿。"
         "切点缺依据留在块外待核，已批构图冲突交导演，不自行重排。"
-        "先读完整场和绑定的导演设计、acting_plan。排一次无声的戏，再把台词放回动作中。"
-        "按锁稿看谁正做什么，谁受何刺激继续、受阻或改做法，对手如何接住，结果怎样接到下一拍。"
-        "说话人和听者都要有事可做，固定机位和首帧不自动锁住演员。保留有目的的静止及已批走位。"
-        "禁止凭空加道具或事件。先概括连续动作，少数关键处写细节，精准动作参考只指定所借部分。"
-        "动作与发声分行，可同时发生。动作跨句只写一次，动作行写姓名和起止，勿逐句停工摆手势。"
+        + rehearsal +
         "关键近景点明原有神色、触发、变化何时收回或延续，允许脸和声音不同时改变。"
-        "delivery_cue 只对应当句演法。用目标语试读，核对已提供的 read_aloud_s，不挤压锁定发声窗。"
-        "按现场反馈挑最听得出的起音、停连或收声写在原句前，不统一套用情绪标签。\n"
-        "按实际上传顺序，每份人物素材独立一行写‘人物名人物参考：素材引用；职责’，同一人可有多份不同参考。"
-        "按 dialogue.kind 区分台词、心声和旁白。画外对白可被现场听者听见，心声不能代替现场提醒。"
-        "一次发声写‘起止秒 人物台词（画内或画外、当场语气）：「原文」’。"
-        "performance_triggers 只约束已登记的动作，after_dialogue 指指定发声结束后才开始。"
-        "dialogue.time_mode=exact 保留起止和小数秒，window 或未填时在批准范围内安排。"
+        + delivery + asset + speech +
         "十五栏标题逐行用【栏目名】标出，不输出代码围栏、前言或额外栏目。"
-        "按本 Clip 发声名单在声音栏逐人写一次‘人物名固定音色：原文’，逐字使用 voice_ref。"
-        "画外、电话、心声与旁白有词也列，纯听者不列。不要拼接档案字段。先明确这句话说给谁，现场什么事影响说法。只有当句需要的读音、轻重或停顿写在原话前，避免逐字分拍。"
+        + voice +
         "镜头用‘镜01，0–2秒’格式。\n"
         "成像基调保留项目已批准的类型、色彩、光线、肤色、空间明暗和具体镜头视觉锚点。"
         "逐镜摄影表达对应叙事需要，FOV仅在确有设计需要时使用登记的47°或29°视角锚，"
         "不增加无动机的移动镜头默认指令。人物指代明确使用姓名或身份。"
-        "字幕按官方建议降低风险但不承诺消除，台词情绪置于台词前，台词后不复述或追加动作表情。"
-        "固定音色按角色绑定并跨镜、跨Clip和情绪变化继承，实际音频编号及用途映射准确。\n"
+        + sound_and_subtitles
         + output + "涉及屏幕时按机位写可见面。背壳镜只画可见实体与人物动作，逐栏排除看不见的屏内视觉任务。"
         "锁稿发声保持原文。" + ("postproduction_notes " if extra else "后者") +
         "按镜号承接合成时窗、核准素材与内容归属；无后期任务时为空串。"
@@ -753,21 +790,24 @@ def run_direct(args):
         ruleset_sha256 = ruleset_digest(bindings)
         coverage_path = direct.ROOT / "schemas/g7_coverage.json"
         coverage_sha256 = direct.digest(coverage_path)
-        contract = {key: value for key, value in data.items() if key not in {"design", "final", "rule_refs"}}
-        direct.write(directory / "loaded_bindings.json", {"sources": [{k: v for k, v in item.items() if k != "content"}
-            for item in sources], "rules": [{k: v for k, v in item.items() if k != "content"} for item in rules],
-            "review_contracts": [{k: v for k, v in item.items() if k != "content"} for item in review_contracts],
-            "external_evidence": external_evidence,
-            "coverage_sha256": coverage_sha256, "ruleset_sha256": ruleset_sha256})
-        summary["source_rule_load_wall_s"] = time.perf_counter() - tick
-        packet_text = creation_prompt(contract, sources, rules)
+        contract = clip_contract(data)
+        selection = {}
+        packet_text = creation_prompt(data, sources, rules, audit=selection)
         schema = CREATION_SCHEMA
         guide = None
         if data.get("delivery") == "model_prompt":
             import model_prompt
-            guide = model_prompt.guide_text()
+            guide = model_prompt.guide_text(omitted_groups=selection["omitted_groups"])
             schema, extra = model_prompt.creation_options(schema, guide)
             packet_text += extra
+        selection["input_chars"] = len(packet_text)
+        summary["creation_rules"] = {k: v for k, v in selection.items() if k != "excerpts"}
+        direct.write(directory / "loaded_bindings.json", {"sources": [{k: v for k, v in item.items() if k != "content"}
+            for item in sources], "rules": [{k: v for k, v in item.items() if k != "content"} for item in rules],
+            "review_contracts": [{k: v for k, v in item.items() if k != "content"} for item in review_contracts],
+            "external_evidence": external_evidence, "creation_selection": selection,
+            "coverage_sha256": coverage_sha256, "ruleset_sha256": ruleset_sha256})
+        summary["source_rule_load_wall_s"] = time.perf_counter() - tick
         response, creator, creation_receipt = launch(args.codex, "creation", packet_text,
                                                     directory, args.timeout, schema=schema)
         summary["model_tasks"].append(creator)

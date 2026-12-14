@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 from direct_dialogue import (HEADINGS, QUOTE, align_split_dialogue, dialogue_records, dialogue_diagnostics,
                              sections_of, shots_of, voice_contract, voice_lines, voice_metadata_fields)
 from clip_framing import conflicting_plan, edge_sizes, framing_review
+from creation_rules import rule_mode, select_rules
 from direct_performance import delivery_review, design_notice, performance_diagnostics, trigger_review
 from episode_rhythm import episode_id_for_clip, read_plan
 
@@ -123,7 +124,10 @@ def check(manifest):
         if not data["source_files"] or not data["shots"]:
             raise ValueError("empty_source_or_shots")
         from direct_runtime import read_bound, rule_plan, rule_bindings, ruleset_digest
-        result["ruleset_sha256"] = ruleset_digest(rule_bindings(rule_plan(data)))
+        rules = rule_plan(data)
+        result["ruleset_sha256"] = ruleset_digest(rule_bindings(rules))
+        _, preview = select_rules(data, rules, result["ruleset_sha256"])
+        result["creation_rule_preview"] = {k: v for k, v in preview.items() if k != "excerpts"}
         final = resolve(base, data["final"])
         text = final.read_text(encoding="utf-8")
         bindings.update({"manifest": digest(manifest), "final": digest(final)})
@@ -457,6 +461,7 @@ def dispatch(args):
                 rev = data.get("revision", "legacy")
                 if data.get("version") not in SUPPORTED_MANIFEST_VERSIONS or not isinstance(rev, str) or not rev.strip():
                     raise ValueError("version_or_revision_invalid")
+                rule_mode(data)
                 plan = read_plan(path, data)
                 if conflict := conflicting_plan(plan, data["clip_id"]):
                     notices.append({"code": "same_planned_shot_size", "clip_id": data["clip_id"], "detail": conflict})

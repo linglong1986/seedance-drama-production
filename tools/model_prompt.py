@@ -22,11 +22,16 @@ FILES = (("MODEL-GUIDE", "model_guide", "model-prompt.md"),
          ("MODEL-PROMPT", "model_prompt", "model_prompt.txt"))
 
 
-def guide_text():
+def guide_text(*, omitted_groups=()):
     """Take only method excerpts from the reviewed templates, never their sample settings."""
+    writer = [34, 35, 36, 60, 135, 150, 206, 208]
+    if "speech" in omitted_groups:
+        writer = [n for n in writer if n not in (60, 150)]  # Voice continuity and voice profile.
+    if "media" in omitted_groups:
+        writer.remove(36)  # Upload binding example.
     sources = (
         (GUIDE.parents[2] / "seedance-acting/references/acting-skill.source.md", (16, 73, 74, 75, 76, 77)),
-        (GUIDE.with_name("seedance-prompt-writer.source.md"), (34, 35, 36, 60, 135, 150, 206, 208)),
+        (GUIDE.with_name("seedance-prompt-writer.source.md"), writer),
         (GUIDE.with_name("template-v1.2.txt"), (5,)),
         (GUIDE.with_name("template-v1.2-en-notes.md"), (7, 8, 9)),
     )
