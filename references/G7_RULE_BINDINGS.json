@@ -1,5 +1,5 @@
 {
-  "manifest_version": "G7-RULE-BINDINGS-1.20",
+  "manifest_version": "G7-RULE-BINDINGS-1.21",
   "coverage_version": "G7-COVERAGE-1.3",
   "required_rule_ids": [
     "director-core",
@@ -12,16 +12,16 @@
   "rules": [
     {
       "id": "director-core",
-      "version": "v9.9.4-DIRECT",
+      "version": "v9.9.5-DIRECT",
       "path": "direct-core/导演分镜与摄影核心规范.md",
-      "sha256": "7ece6e8b82cc9b8cfa6b2571d353a34560396e79797be5ab6f03303ef08abdad",
+      "sha256": "0773e7d1b310ee031d7e2ffe3bef44e17d3ec198f2c469b6c1b733625eaac82b",
       "scope": "Director, cinematography, shot motivation, editing logic, and shot continuity"
     },
     {
       "id": "acting-core",
-      "version": "v9.9.4-DIRECT",
+      "version": "v9.9.5-DIRECT",
       "path": "direct-core/Acting与表演规范.md",
-      "sha256": "43201367583643ec0b11b2c900b17785fd29b904c58ee5c4348cbc74b345eedc",
+      "sha256": "d0b0675f887747e5a20c634deaf8ebbbdd13c4e07fd88b4d5d32f2e419f3e84f",
       "scope": "Acting objectives, obstacles, tactics, stimuli, observable reactions, and action changes"
     },
     {

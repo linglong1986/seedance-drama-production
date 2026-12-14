@@ -4,19 +4,19 @@ from hashlib import sha256
 
 # Inclusive, one-based ranges reviewed against this exact set of six bound texts.
 # A new version, path, hash, order or legacy excerpt disables selection until reviewed.
-REVIEWED_RULESET = "02ea18d0df6ea8463283fcf3e062618256e9261015a71164ad18f50ed65f0c66"
+REVIEWED_RULESET = "41cffcea290045848537e933c4ae18feb2b2b7bea9fd0d6553ec51ff6d935609"
 
 # Playback review, audio acceptance, operations, external revision and empty-set image generation.
 OTHER_STAGES = {
-    "director-core": [(45, 46)],
+    "director-core": [(47, 48)],
     "seedance-unified": [(67, 68)],
     "project-contract-core": [(21, 24), (29, 30), (34, 39), (46, 47)],
     "location-designer-core": [(93, 123)],
 }
 # Keep the general sound, subtitle, expression, timing and continuity instructions.
 SPEECH = {
-    "director-core": [(49, 50), (53, 56)],
-    "acting-core": [(15, 16), (19, 30), (45, 46), (55, 56), (61, 62), (69, 70), (81, 84)],
+    "director-core": [(51, 52), (55, 58)],
+    "acting-core": [(17, 18), (21, 32), (47, 48), (57, 58), (63, 64), (71, 72), (83, 86)],
     "seedance-unified": [(51, 52), (57, 58), (61, 62), (69, 70), (79, 80)],
     "project-contract-core": [(42, 43)],
 }
