@@ -50,23 +50,29 @@ class MigrationTests(unittest.TestCase):
                          "ce61128e382702a7e0e17662a033d8544f2a22962bb72c12a88e952d33917dd3")
         self.assertEqual(digest(json.dumps(LEDGER["files"], sort_keys=True)),
                          "501aec4a1068925cad985fb8814003d9848bd52c8a4ab4ed8d0f1db388939b3d")
-        counts = dict(K=35, E=10, A=47, B=10, T=21)
+        counts = dict(K=35, E=10, A=47, B=10, T=21, S=2)
         records = LEDGER["records"]
+        self.assertEqual(len(records), 125)
+        self.assertEqual(list(LEDGER["groups"]), list(counts))
         self.assertEqual([r["id"] for r in records],
                          [f"{k}{i:02}" for k, n in counts.items() for i in range(1, n + 1)])
         # Pin IDs, exact original spans and decisions, independent of editable explanatory text.
         approved = [[r[k] for k in ("id", "source", "lines", "decision")] for r in records]
-        self.assertEqual(digest(json.dumps(approved)),
+        self.assertEqual(digest(json.dumps(approved[:123])),
                          "a4e8a3f3ef4a56a28feac33685cdc4eb835a535fd89b4d996feb3238833fd5a8")
+        self.assertEqual(approved[123:], [["S01", "S", [[40, 40]], "ADAPT"],
+                                          ["S02", "S", [[52, 64]], "ADAPT"]])
+        self.assertEqual(digest(json.dumps(approved)),
+                         "cf3dc0f4c5b18e71e6b8f0b37be36f023092bd0786a7805a3fce6f4ae70a762b")
         extra = {r["id"]: len(r["detail"]) for r in records if "detail" in r}
-        self.assertEqual(extra, {"A33": 6, "A42": 6, "T09": 7, "T19": 6})
+        self.assertEqual(extra, {"A33": 6, "A42": 6, "T09": 7, "T19": 6, "S02": 10})
 
     def test_audit_matches_ledger_and_live_locations(self):
         text = AUDIT.read_text(encoding="utf-8")
         paths = {k: read(k).splitlines() for k in LEDGER["paths"]}
         for link in re.findall(r"\]\(([^)]+)\)", text):
             self.assertTrue((REF / unquote(link)).is_file(), link)
-        seen = re.findall(r"^\|([KEABT]\d{2})\|", text, re.M)
+        seen = re.findall(r"^\|([KEABTS]\d{2})\|", text, re.M)
         self.assertEqual(seen, [r["id"] for r in LEDGER["records"]])
         for r in LEDGER["records"]:
             with self.subTest(record=r["id"]):
@@ -84,6 +90,66 @@ class MigrationTests(unittest.TestCase):
                 self.assertIn("|" + "|".join(row) + "|", text)
                 for d in r.get("detail", []):
                     self.assertIn(f"|{d['item']}|{d['decision']}|{d['handling']}|", text)
+
+    def test_skill_field_destinations(self):
+        anchor, structure = LEDGER["records"][-2:]
+        self.assertEqual(anchor["target"], ["D9", "D20", "D49", "D53"])
+        section = AUDIT.read_text(encoding="utf-8").split("## SKILL.md 独有规则\n", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(re.findall(r"^\|(S\d{2})\|", section, re.M), ["S01", "S02"])
+        for record in (anchor, structure):
+            for key in ("decision", "boundary", "verify"):
+                self.assertTrue(record[key].strip())
+        # Pin both the clauses and the exact compiler columns for each source field.
+        destinations = {
+            "镜号": ("DC54、D41、U41", ["光学与景别"]),
+            "锚点": ("D53、U37", ["镜头组织"]),
+            "机位": ("D76、D86", ["空间布局", "首帧与站位", "摄影机"]),
+            "景别": ("D90、D37", ["光学与景别"]),
+            "运镜": ("D86、U33", ["摄影机"]),
+            "画面": ("D94、D49", ["光学与景别", "动作与对白时间轴"]),
+            "光位": ("D106", ["光线"]),
+            "演出": ("AT69、A9、U43", ["角色表演任务", "动作与对白时间轴"]),
+            "台词": ("P17、U49", ["动作与对白时间轴"]),
+            "声音": ("D86、U47、U51", ["声音"]),
+        }
+        details = structure["detail"]
+        self.assertEqual([d["item"] for d in details], list(destinations))
+        table = section.split("### S02", 1)[1]
+        self.assertEqual([row for row in table.splitlines() if row.startswith("|")][2:],
+                         [f"|{d['item']}|{d['decision']}|{d['handling']}|" for d in details])
+        for line, detail in enumerate(details, 55):
+            item, handling = detail["item"], detail["handling"]
+            with self.subTest(field=item):
+                clauses, expected_columns = destinations[item]
+                self.assertEqual(detail["decision"], "ADAPT")
+                self.assertTrue(handling.startswith(f"S{line} · "))
+                self.assertTrue(handling.endswith(f"（{clauses}）"))
+                for loc in clauses.split("、"):
+                    self.assertIn(loc, structure["target"])
+                    key, n = re.fullmatch(r"([A-Z]+)(\d+)", loc).groups()
+                    self.assertTrue(read(key).splitlines()[int(n) - 1].strip())
+                columns = re.findall(r"【([^】]+)】", handling)
+                self.assertEqual(columns, expected_columns)
+                self.assertLessEqual(set(columns), set(direct.HEADINGS))
+                if item == "锚点":
+                    self.assertEqual(re.findall(r"S\d{2}", handling), [f"S{line}", anchor["id"]])
+                    self.assertIn("D53", clauses.split("、"))
+
+    def test_existing_director_design_works_without_an_anchor_field(self):
+        # The approved two-shot plan uses its original three columns and one compiler output.
+        manifest = ROOT / "examples/E03/E03-02.json"
+        data = direct.load(manifest)
+        design, = [s for s in data["source_files"] if s["kind"] == "director_design"]
+        plan = (manifest.parent / design["path"]).read_text(encoding="utf-8")
+        self.assertIn("| Clip / 镜 | 时窗 | 画面与切点 |", plan)
+        self.assertEqual(re.findall(r"^\| E03-02 / (\d+) \|", plan, re.M),
+                         [shot["id"].removeprefix("shot-") for shot in data["shots"]])
+        self.assertEqual(re.findall(r"^`(\w+)`$", read("DC"), re.M), ["DirectorPlan"])
+        self.assertEqual(re.findall(r"^`(\w+)`$", read("CC"), re.M), ["CompilerOutput"])
+        execution = (manifest.parent / data["final"]).read_text(encoding="utf-8")
+        self.assertEqual([name for name, _ in direct.sections_of(execution)], direct.HEADINGS)
+        self.assertEqual(len(direct.HEADINGS), 15)
+        self.assertEqual(direct.check(manifest)["errors"], [])
 
     def test_native_stages_and_historical_sources(self):
         source = direct.load(REF / "SOURCE_MANIFEST.json")
@@ -222,6 +288,7 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual([edge["size"] for edge in direct.edge_sizes(data, text).values()], ["中景", "中景"])
             for old, new, expected in [
                 ("【物理】", "【另一模板】", "required_sections_changed"),
+                ("【摄影机】", "【锚点】\n等待回应。\n【摄影机】", "required_sections_changed"),
                 ("林夏人物参考", "陈雨人物参考", "asset_wrong_binding"),
                 ("等一下。", "等一等。", "dialogue_contract_changed"),
                 ("清亮的青年女声", "另一音色", "fixed_voice_changed"),
