@@ -13,7 +13,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 import direct_pipeline as direct
 import direct_runtime as runtime
 import g7_revision
-from direct_performance import performance_diagnostics
+from direct_dialogue import align_split_dialogue, dialogue_records
+from direct_performance import delivery_review, performance_diagnostics
 
 SAMPLE = ROOT / "examples/E02-01"
 TIMELINE = "【动作与对白时间轴】\n镜01，0–4秒\n"
@@ -92,8 +93,64 @@ class PerformanceTests(unittest.TestCase):
     def test_held_reaction_silent_inner_voice_and_offscreen(self):
         text = TIMELINE + "0–4秒 甲守着门口，等乙先让路。\n"
         self.assertFalse(performance_diagnostics(text + "2–3秒 甲台词（画内，压低嗓音）：「借过。」"))
-        for row in ("", "乙台词（画外）", "乙旁白（画外）", "乙心声（画内，闭唇）"):
+        for row in ("", "乙台词（画外，轻声）", "乙旁白（画外）", "乙心声（画内，闭唇）"):
             self.assertFalse(performance_diagnostics(text + (f"1–3秒 {row}：「好。」" if row else "")))
+
+    def test_delivery_labels_and_offscreen_position_without_direction(self):
+        action = TIMELINE + "0–4秒 甲等着乙回答。\n"
+        for cue in ("画外", "画内", "画内，焦急地", "冷淡地、画外", "画外，平静，压低尾音"):
+            with self.subTest(cue=cue):
+                issues = performance_diagnostics(action + f"1–3秒 甲台词（{cue}）：「好。」")
+                expected = [] if "尾音" in cue else [
+                    DELIVERY if len(cue) == 2 else "delivery_only_emotion_requires_review"]
+                self.assertEqual([d["code"] for d in issues], expected)
+
+    def test_event_cue_survives_in_approved_source_not_just_matching_copies(self):
+        direct.write(self.manifest, self.data)
+        self.final.write_text(self.prompt.replace("见林夏停步尾音放轻", "见林夏停步尾音加重"), encoding="utf-8")
+        result = direct.check(self.manifest)
+        self.assertFalse(result["errors"])
+        issue, = [w for w in result["review_required"] if w["code"] == "delivery_cue_missing"]
+        self.assertEqual((issue["speaker"], issue["id"]), ("周远", "D01"))
+
+    def test_same_words_do_not_borrow_the_other_delivery(self):
+        folder = ROOT / "examples/E04-01"
+        data = direct.load(folder / "manifest.json")
+        for item in data["source_files"]:
+            item["path"] = str(folder / item["path"])
+        data["final"] = self.final.name
+        direct.write(self.manifest, data)
+        text = (folder / "execution.txt").read_text(encoding="utf-8")
+        self.final.write_text(text.replace("音量放轻，后两个字放缓", "清楚地送出前两个字，干脆收住"), encoding="utf-8")
+        issues = direct.check(self.manifest)["review_required"]
+        self.assertEqual([w["id"] for w in issues if w["code"] == "delivery_cue_missing"], ["D02"])
+
+    def test_target_read_duration_and_split_delivery(self):
+        lock = dict(id="D01", speaker="甲", text="好。走吧。", read_aloud_s=0.3, delivery_cue="短收")
+        text = ("12.6–12.9秒 甲台词（画内，轻声）：「好。」\n"
+                "12.6–12.9秒 甲台词（画内，短收）：「走吧。」")
+        row, = align_split_dialogue([lock], dialogue_records(text))
+        self.assertEqual(row["fragments"], ["好。", "走吧。"])
+        self.assertFalse(list(delivery_review([lock], [row])))
+        for value, expected in [(0.31, "read_aloud_exceeds_window"), (False, "invalid_read_aloud_s"),
+                                ("", "invalid_read_aloud_s"), (float("inf"), "invalid_read_aloud_s")]:
+            issue, = delivery_review([{**lock, "read_aloud_s": value}], [row])
+            self.assertEqual(issue["code"], expected)
+        self.assertFalse(list(delivery_review([dict(id="D01", speaker="甲", text=lock["text"])], [row])))
+
+    def test_split_line_second_delivery_checked_in_direct_run(self):
+        self.data["dialogue"][0]["delivery_cue"] = "尾音放轻"
+        direct.write(self.manifest, self.data)
+        split = self.prompt.replace("起声急，见林夏停步尾音放轻）：「你真的要走？",
+                                    "起声急）：「你真的」\n2–4秒 周远台词（画内，见林夏停步尾音放轻）：「要走？")
+        self.assertNotEqual(split, self.prompt)
+        for cue, expected in [("尾音放轻", []), ("尾音加重", ["delivery_cue_missing"]),
+                              ("不要尾音放轻", ["delivery_cue_negation"])]:
+            self.final.write_text(split.replace("尾音放轻", cue), encoding="utf-8")
+            report = direct.check(self.manifest)
+            self.assertFalse(report["errors"])
+            self.assertEqual([w["code"] for w in report["review_required"]
+                              if w["code"].startswith("delivery_cue_")], expected)
 
     def test_offscreen_dialogue_needs_concurrent_text_but_no_speaker_on_camera(self):
         row = "1–3秒 乙台词（轻声，画外）：「好。」"

@@ -36,6 +36,19 @@ class ModelPromptTests(unittest.TestCase):
             self.assertEqual(report["errors"] + report["review"], [])
             self.assertFalse(report["production_release"])
 
+    def test_compaction_checks_both_boundary_shots(self):
+        for size, side in [("双人全景", "first:shot-01"), ("双人中景", "last:shot-03")]:
+            report = self.compare(self.text.replace(size, "双人近景"))
+            self.assertEqual(report["review"], ["model_boundary_size_requires_review:" + side])
+            self.assertFalse(report["errors"])
+
+    def test_compaction_keeps_recognition_and_mid_sentence_timing(self):
+        report = self.compare(self.text.replace("女儿这才低头看见。", ""))
+        self.assertEqual(report["review"], ["performance_cue_missing:shot-03:女儿这才低头看见"])
+        data, source, text = sample("E05-01")
+        report = model.inspect_pair(data, source, text.replace("说完前半句时", "还没开口时"))
+        self.assertEqual(report["review"], ["performance_cue_missing:shot-01:说完前半句时，卧室里床板轻响一下"])
+
     def test_lock_dialogue_repeats_and_sound(self):
         changes = (("摄影师台词", "母亲台词"), ("台词", "心声"), ("画外", "画内"),
                    ("放缓", "加快"), ("6–7.5秒", "6–8秒"), ("靠近一点。", "靠近点！"))

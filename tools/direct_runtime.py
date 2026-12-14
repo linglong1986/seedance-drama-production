@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import direct_pipeline as direct
+from clip_framing import conflicting_plan
 from episode_rhythm import episode_report, read_plan
 from g7_validation import RECEIPT_VERSION, RESPONSE_COVERAGE_VERSION, validate_g7_response
 
@@ -313,11 +314,16 @@ def creation_prompt(contract, sources, rules):
         "画外对白同时写清画内所见，别让听者代说。重复原句按现场变化试声，不另加词或次数。"
         "首段看可见阻碍，中段看关系或信息推进，集尾按连载或完结处理。片段不假定是整集。"
         "不提前泄露后段信息，不改锁稿，不把选案、节拍分析和审查术语写进执行词。\n"
+        "按实际播序核对相邻 Clip。前段末镜落幅与后段首镜起幅必须换景别，动作、视线、手位、情绪接续。"
+        "整段直拼时对照节拍表中已给的 first_size、last_size。光学与景别按镜号逐行写主体和取景上下沿。"
+        "切点缺依据留在块外待核，已批构图冲突交导演，不自行重排。"
         "先读完整场和绑定的导演设计、acting_plan。排一次无声的戏，再把台词放回动作中。"
         "按锁稿看谁正做什么，谁受何刺激继续、受阻或改做法，对手如何接住，结果怎样接到下一拍。"
         "说话人和听者都要有事可做，固定机位和首帧不自动锁住演员。保留有目的的静止及已批走位。"
         "禁止凭空加道具或事件。先概括连续动作，少数关键处写细节，精准动作参考只指定所借部分。"
         "动作与发声分行，可同时发生。动作跨句只写一次，动作行写姓名和起止，勿逐句停工摆手势。"
+        "关键近景点明原有神色、触发、变化何时收回或延续，允许脸和声音不同时改变。"
+        "delivery_cue 只对应当句演法。用目标语试读，核对已提供的 read_aloud_s，不挤压锁定发声窗。"
         "按现场反馈挑最听得出的起音、停连或收声写在原句前，不统一套用情绪标签。\n"
         "按实际上传顺序，每份人物素材独立一行写‘人物名人物参考：素材引用；职责’，同一人可有多份不同参考。"
         "按 dialogue.kind 区分台词、心声和旁白。画外对白可被现场听者听见，心声不能代替现场提醒。"
@@ -506,6 +512,7 @@ def _write_episode(episode_id, bundles, task_rows, episode_directory):
         "先看 核验/episode_rhythm.json。只用于导航，以绑定的集节拍表、锁稿、执行稿为证据。"
         "LOCATED 只表示已定位文字发声空档。scope=excerpt 只审所给片段。OPEN 时按可核实范围审，"
         "核实播序前不要按下文排列推断整集、无词时长或结局。"
+        "按 framing_joins 对读前段末镜和后段首镜，在 G7-02、09 检查景别变化与动作接续。不同标签不证明画面能接。"
         "在相关镜头的 G7-01、03、08、09、10 记录节奏推进、对白互动、无词段和接缝。", "",
     ])
     manual_sections.extend(shared_packet_sections(bundles))
@@ -546,7 +553,7 @@ def _write_episode(episode_id, bundles, task_rows, episode_directory):
         files.append({"source": str(path), "archive_path": archive_path,
                       "purpose": purpose, "required": True, "kind": kind, **({"sha256": expected} if expected else {})})
 
-    add_bound_file(rhythm_path, "核验/episode_rhythm.json", "播序与书面发声空档，仅供定位",
+    add_bound_file(rhythm_path, "核验/episode_rhythm.json", "播序、景别接缝与书面发声空档，仅供定位",
                    "episode_rhythm", direct.digest(rhythm_path))
     categories = {"locked_script": "锁稿", "director_design": "导演设计", "episode_beats": "集节拍",
                   "location_map": "场景空间图",
@@ -661,6 +668,7 @@ def g7_prompt(contract, sources, rules, final, check, review_contracts, bindings
         "G7-04 按同版文字空间图或源内布局核对人物通路、可见面和前后状态，不能用空场图片替代调度判断。"
         "G7-01 按已知播序核实本镜给观众的新信息、反应反差与揭示时点。逐句看关键对白和无词接续。"
         "在 G7-03 对照本镜的说话人和听者，遮住台词后核实各自正在做什么、因何继续或改变、结果是否可见。"
+        "G7-02、09 核对跨 Clip 末镜与首镜的实际取景差异。联查表情是否重演、收得太早、丢失反差，目标语言能否按语气说完。"
         "有意静止按任务核实。联查 G7-02 取景、G7-08 语气和 G7-10 动作时长。"
         "查画幅边缘和前后遮挡是否吞掉动作，留镜、转焦或切镜后能否看懂变化。画外对白核实同期画面与听者知情范围。"
         "在 G7-08 按发声人核对固定音色原文、参考图与音频用途。排除无词听者，检查画外发声、"
@@ -726,7 +734,9 @@ def run_direct(args):
         directory.mkdir(parents=True, exist_ok=False)
         created = True
         (directory / "manifest.json").write_bytes(manifest.read_bytes())
-        read_plan(manifest, data)
+        plan = read_plan(manifest, data)
+        if conflict := conflicting_plan(plan, data["clip_id"]):
+            raise ValueError(conflict)
         sources = [read_bound(manifest.parent, item) for item in data["source_files"]]
         if voice_errors := direct.voice_contract(data["dialogue"], sources):
             raise ValueError("voice_contract:" + json.dumps(voice_errors, ensure_ascii=False))

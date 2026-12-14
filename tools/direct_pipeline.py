@@ -10,7 +10,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 from direct_dialogue import (HEADINGS, QUOTE, align_split_dialogue, dialogue_records, dialogue_diagnostics,
                              sections_of, shots_of, voice_contract, voice_lines, voice_metadata_fields)
-from direct_performance import design_notice, performance_diagnostics, trigger_review
+from clip_framing import conflicting_plan, edge_sizes, framing_review
+from direct_performance import delivery_review, design_notice, performance_diagnostics, trigger_review
 from episode_rhythm import episode_id_for_clip, read_plan
 
 VERSION = "v9.9-DIRECT"
@@ -137,6 +138,8 @@ def check(manifest):
             elif "line_range" in item:
                 read_bound(base, item)
         plan = read_plan(manifest, data)
+        if conflict := conflicting_plan(plan, data["clip_id"]):
+            errors.append({"code": "same_planned_shot_size", "detail": conflict})
         if plan:
             result["episode_beats"] = {"sha256": plan["sha256"], "scope": plan["scope"],
                                        "position": plan["order"].index(data["clip_id"]) + 1}
@@ -151,6 +154,9 @@ def check(manifest):
         if any(not body.strip() for title, body in parts):
             errors.append({"code": "empty_section"})
         sections = dict(parts)
+        if plan and plan["edit"] == "whole_clips":
+            result["framing"] = edge_sizes(data, text)
+            review.extend(framing_review(plan, data["clip_id"], result["framing"]))
 
         voice_sources = []
         if any(item.get("kind") == "voice_profiles" for item in data["source_files"]):
@@ -174,6 +180,7 @@ def check(manifest):
             review.append({"code": "quoted_dialogue_outside_timeline_requires_review"})
         review.extend(dialogue_diagnostics(text))
         review.extend(performance_diagnostics(text))
+        review.extend(delivery_review(data["dialogue"], actual_dialogue))
         for warning in trigger_review(data, text):
             code, _, detail = warning.partition(":")
             review.append({"code": code, "detail": detail})
@@ -450,7 +457,9 @@ def dispatch(args):
                 rev = data.get("revision", "legacy")
                 if data.get("version") not in SUPPORTED_MANIFEST_VERSIONS or not isinstance(rev, str) or not rev.strip():
                     raise ValueError("version_or_revision_invalid")
-                read_plan(path, data)
+                plan = read_plan(path, data)
+                if conflict := conflicting_plan(plan, data["clip_id"]):
+                    notices.append({"code": "same_planned_shot_size", "clip_id": data["clip_id"], "detail": conflict})
                 if notice := design_notice(data):
                     notices.append(notice)
                 existing = db.execute("SELECT * FROM direct_tasks WHERE clip=? AND revision=?", (data["clip_id"], rev)).fetchone()

@@ -6,4 +6,6 @@
 
 再遇原句，比较这次听众、距离、负担和上次反馈。画外声先分清谁听得到。依据剧情决定语气是否变化，参考[合影试排](../examples/E04-01/plan.md)。
 
+情绪戏按[微表情与对白试排](references/reaction-beats.md)核对人物想维持的样子、泄露的细节和跨切余态。检查笑、哭、沉默是否遮住发音，听者何时先察觉、何时才决定回应。旧例库只按需要查一拍。
+
 - [references/acting-skill.source.md](references/acting-skill.source.md)

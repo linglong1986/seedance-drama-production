@@ -49,7 +49,8 @@ def align_split_dialogue(expected, actual):
             fragments.append(part)
             end += 1
         if len(fragments) > 1 and rest == part:
-            first = {**first, "text": target, "fragments": fragments}
+            first = {**first, "text": target, "fragments": fragments,
+                     "fragment_deliveries": [row.get("delivery", "") for row in actual[pos - 1:end]]}
             pos = end
         aligned.append(first)
     return aligned + actual[pos:]

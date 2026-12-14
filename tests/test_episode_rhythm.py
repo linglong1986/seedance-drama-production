@@ -15,6 +15,7 @@ import direct_pipeline as direct
 import direct_runtime as runtime
 import g7_revision
 from direct_dialogue import dialogue_records
+from clip_framing import conflicting_plan, edge_sizes, framing_review
 from episode_rhythm import episode_report, read_plan
 
 
@@ -58,6 +59,74 @@ class EpisodeTests(unittest.TestCase):
         self.assertEqual(report["gaps"][0]["clips"], report["order"])
         self.assertNotIn("钥匙", self.bundle(0)["final_path"].read_text(encoding="utf-8"))
 
+    def test_join_uses_actual_end_shots_and_bound_order(self):
+        join, = self.report()["framing_joins"]
+        self.assertEqual(join["status"], "DIFFERENT_LABELS")
+        self.assertEqual(join["out"], dict(clip_id="E03-01", shot_id="shot-01", size="中景"))
+        self.assertEqual(join["in"], dict(clip_id="E03-02", shot_id="shot-01", size="近景"))
+        second = self.bundle(1)["final_path"]
+        original = second.read_text(encoding="utf-8")
+        second.write_text(original.replace("台角近景", "台角中景"), encoding="utf-8")
+        self.assertEqual(self.report()["framing_joins"][0]["status"], "SAME_SIZE")
+        issues = direct.check(self.paths[1])["review_required"]
+        self.assertIn("boundary_size_differs_from_plan", {i["code"] for i in issues})
+        second.write_text(original.replace("台角近景", "台角清晰"), encoding="utf-8")
+        self.assertEqual(self.report()["framing_joins"][0]["status"], "OPEN")
+        self.assertEqual(direct.check(self.paths[1])["framing"]["last"]["size"], "中景")
+
+    def test_moving_shot_compares_landing_to_opening_only(self):
+        data = {"shots": [{"id": "S07"}, {"id": "shot-02"}]}
+        text = "【光学与景别】\n镜02，起幅中全景，落幅大特写。\nS07 起幅中近景，落幅近景。"
+        ends = edge_sizes(data, text)
+        self.assertEqual([ends[k]["size"] for k in ("first", "last")], ["中近景", "大特写"])
+        data["shots"] = data["shots"][:1]
+        self.assertEqual(edge_sizes(data, text)["last"]["size"], "近景")
+        for label in ("47°，近景深", "中景或近景", "写着「全景」", "眼神不动"):
+            self.assertIsNone(edge_sizes(data, "【光学与景别】\n镜07，" + label)["first"]["size"])
+
+    def test_neighbours_and_edited_order(self):
+        rows = [dict(clip_id="E04-3", last_size="中景"), dict(clip_id="E04-1"),
+                dict(clip_id="E04-2", first_size="近景")]
+        plan = dict(clips=rows, order=[r["clip_id"] for r in rows], edit="whole_clips")
+        edges = edge_sizes({"shots": [{"id": "S01"}]}, "【光学与景别】\n镜01，起幅中景，落幅近景")
+        issues = list(framing_review(plan, "E04-1", edges))
+        self.assertEqual([(i["side"], i["neighbour"]) for i in issues],
+                         [("first", "E04-3"), ("last", "E04-2")])
+        rows[1]["last_size"] = "近景"
+        self.assertIsNone(conflicting_plan(plan, "E04-3"))
+        self.assertIn("E04-1:E04-2", conflicting_plan(plan, "E04-1"))
+        plan["edit"] = "edited"
+        self.assertIsNone(conflicting_plan(plan, "E04-2"))
+        self.assertFalse(list(framing_review(plan, "E04-1", edges)))
+
+    def test_same_declared_size_stops_before_generation(self):
+        plan = direct.load(self.plan)
+        plan["clips"][1]["first_size"] = "中景"
+        direct.write(self.plan, plan)
+        for i in (0, 1):
+            self.bind_plan(i)
+            direct.write(self.paths[i], self.data[i])
+            checked = direct.check(self.paths[i])
+            self.assertIn("same_planned_shot_size", {e["code"] for e in checked["errors"]})
+        registry = self.root / "demo.sqlite"
+        self.data[1]["final"] = "new.txt"
+        direct.write(self.paths[1], self.data[1])
+        notice = direct.dispatch(SimpleNamespace(action="register", group="demo", manifests=self.paths,
+                                 episode_complete=True, registry=registry))
+        self.assertEqual(len(notice["review_required"]), 2)
+        args = SimpleNamespace(registry=registry, clip="E03-02", revision="R1", parallel=1,
+                               timeout=1, codex="unused")
+        with patch.object(runtime, "launch") as launch:
+            result = runtime.run_direct(args)
+        launch.assert_not_called()
+        self.assertIn("same_planned_shot_size", result["error"])
+        self.assertFalse((self.root / "new.txt").exists())
+        plan["clips"][1]["first_size"] = "47°"
+        direct.write(self.plan, plan)
+        self.bind_plan(1)
+        with self.assertRaisesRegex(ValueError, "invalid_episode_beat_size"):
+            read_plan(self.paths[1], self.data[1])
+
     def test_voice_cue_quoted_word_is_not_an_extra_line(self):
         text = self.bundle(1)["final_path"].read_text(encoding="utf-8")
         self.assertEqual(len(dialogue_records(text)), 1)
@@ -92,6 +161,9 @@ class EpisodeTests(unittest.TestCase):
         p.write_text(text, encoding="utf-8")
         report = self.report()
         self.assertEqual(report["reason"], "unresolved_speech_timing")
+        self.assertEqual(report["clips"][0]["candidate_sha256"], direct.digest(p))
+        self.assertNotIn("time_s", report["clips"][0])
+        self.assertEqual(report["framing_joins"][0]["status"], "DIFFERENT_LABELS")
         self.assertNotIn("gaps", report)
 
     def test_missing_ambiguous_or_conflicting_order_is_open(self):
@@ -100,6 +172,7 @@ class EpisodeTests(unittest.TestCase):
             report = episode_report(items, excluded=excluded)
             self.assertEqual(report["status"], "OPEN")
             self.assertNotIn("gaps", report)
+            self.assertNotIn("framing_joins", report)
         alt = self.root / "different.json"
         direct.write(alt, {**direct.load(self.plan), "scope": "excerpt"})
         self.bind_plan(0, alt)
@@ -114,6 +187,7 @@ class EpisodeTests(unittest.TestCase):
             for i in (0, 1):
                 self.bind_plan(i)
             report = self.report()
+            self.assertEqual("framing_joins" in report, edit == "whole_clips")
             self.assertEqual(report["scope"], "excerpt")
             self.assertEqual(report["status"], "OPEN" if edit == "edited" else "LOCATED")
 
@@ -163,6 +237,9 @@ class EpisodeTests(unittest.TestCase):
             self.assertIn("先读整集，再选本镜", prompt)
             self.assertIn("不生成参考图，不调用图像生成工具", prompt)
             self.assertIn("九件事", prompt)
+            self.assertIn("前段末镜落幅与后段首镜起幅必须换景别", prompt)
+            self.assertIn("允许脸和声音不同时改变", prompt)
+            self.assertIn("read_aloud_s", prompt)
             self.assertIn("台身遮住它", prompt)
             self.assertIn("建立误读", prompt)
             self.assertIn("E03-LUO", prompt)
@@ -180,6 +257,8 @@ class EpisodeTests(unittest.TestCase):
             index = json.loads(archive.read("00_集审查索引.json"))
             self.assertEqual([r["clip_id"] for r in index["clips"]], report["order"])
             self.assertIn("核验/episode_rhythm.json", manual)
+            self.assertIn("framing_joins", manual)
+            self.assertEqual(report["framing_joins"][0]["in"]["size"], "近景")
             self.assertIn("台身遮住它", manual)
             self.assertIn("同版文字空间图", manual)
             self.assertIn("按发声人核对固定音色原文", manual)

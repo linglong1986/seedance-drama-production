@@ -6,6 +6,27 @@
 
 **从点子或小说开始**　可单独安装 [中文编剧技能 screenplay-writer](https://github.com/linglong1986/screenplay-write)，完成原创、改编、分集、台词精修与审稿。确认锁稿后再进入制作流程。
 
+## 相邻 Clip 怎样接镜
+
+**按实际播序，前段末镜的落幅和后段首镜的起幅必须换景别。** 编译中间一段时，开头对照上一段的结尾，结尾再对照下一段的开头。推拉镜头看切点当时的画面。只改焦距、机位或景别名称，观众看到的人物大小几乎没变，仍要重排。
+
+以[《合影》末镜](examples/E04-01/execution.txt)为例，假设下一段仍拍这对母女，下表的 E04-02 只演示接法。
+
+| 切点 | 编译进各自提示词的画面 |
+| --- | --- |
+| E04-01 镜03 落幅 | 双人中景，画面下沿到大腿。母亲在左，女儿在右。女儿右手已挽住母亲左臂，左手提包垂在画右外侧。两人一同抬眼看向镜头。 |
+| E04-02 镜01 起幅 | 双人近景，头顶留少量空间，下沿到肩。仍从正面拍，母亲在左，女儿在右，肩膀靠在一起，视线已经落在镜头上。挽臂和提包的手保持原位，留在画外。 |
+
+切近让人看清两人的神情。下一段别再演一遍挽臂、抬眼。回片时对照切前最后几帧和切后最初几帧，核对运动方向、动作进度、眼神、表情余韵和声音。换景别能减少同构图硬切的跳感，编码掉帧和帧率问题另查。
+
+[《试工最后一天》节拍表](examples/E03/beats.json)演示可选的 `last_size` 与 `first_size`。完整直拼时，计划两端明写相同景别会在生成前报错。整集检查另从两份执行稿提取景别作对照。缺播序或有重剪时按实际剪辑表逐对核实。见[检查说明](seedance-g7-reviewer/references/review-pack-export.md)。
+
+## 微表情和当句语气怎样写
+
+先找人物正努力维持的样子，再找让它改变的那句话或动作。近景选一个观众看得见的细节，交代从什么时候开始、保持到哪里。听见动静可以立即看过去，听懂暗示后的决定可能迟一拍。脸上还维持着笑，说话已经变短，也可能正好相反。见[九种情境和同一句话的五种试法](seedance-acting/references/reaction-beats.md)。
+
+[门口戏](examples/E02-01/model_prompt.txt)里周远问“你真的要走？”，起声急，看见林夏停步才把尾音放轻。动作单独写，能听到的变化放在原句前。要复核已定的关键读法，可在[清单](examples/E02-01/manifest.json)对应的 `dialogue[]` 事件加 `delivery_cue`。工具只在该句自己的语气括号中找这段原文，重复台词各查各的。同一事件按批准的相同时窗分行时，逐行查找，紧挨短语的常见否定词会提示复核。用目标语言按这个读法实测后，可另填 `read_aloud_s`（秒，含句中停顿）。超出该句时间轴会提醒复核，不自动加速、改词或挪动时窗。
+
 ## 同一角色跨段怎样保持音色
 
 [音色锁定与字段表](seedance-acting/references/voice.md) · [可填写模板](seedance-acting/references/voice-profile.template.json) · [JSON Schema](schemas/voice_profiles.schema.json)
@@ -102,7 +123,7 @@ python tools/direct_pipeline.py check examples/E01-01/manifest.json work/booksto
 python -m unittest discover -s tests -v
 ```
 
-`episode_rhythm.py` 预期定位第 2–12 秒及 14–16 秒两处无词段。`LOCATED` 只表示能按表中的顺序计算书面时窗。[使用条件与 OPEN 说明](seedance-g7-reviewer/references/review-pack-export.md)中列有适用边界。
+`episode_rhythm.py` 预期在 `framing_joins` 中列出“中景 → 近景”，并定位第 2–12 秒及 14–16 秒两处无词段。`LOCATED` 只表示能按表中的顺序计算书面时窗。[使用条件与 OPEN 说明](seedance-g7-reviewer/references/review-pack-export.md)中列有适用边界。
 
 两个 `check` 示例预期 `errors=[]`、`deterministic_pass=true`、`decision=REVIEW_REQUIRED`、`production_release=false`。实际图片、声音、字幕等八项外部门禁尚无实证。检查结果中的 `fov_comparison.status=NOT_RUN` 表示没有提供 Shot IR 比对材料。
 
@@ -110,7 +131,7 @@ python -m unittest discover -s tests -v
 
 `offscreen_dialogue_visual_context_requires_review` 提醒复看带时码的画外台词。程序在起声镜中没找到与它同时的独立标时正文。这里可以写听者、物件或有意保持的空景。程序不能判断该行是否有效，镜头说明也可能被算入。跨切续声另由人工逐镜核对。旁白与心声不触发此项。
 
-`review_required` 会为标准时间轴中的部分画内台词提供定位。`delivery_only_position_requires_review` 表示台词括号里只有“画内”。`speaker_action_window_requires_review` 表示本镜中没有找到与该句发声重叠、且写到说话人姓名的独立标时行。连续静止、跨句行动、只用身份称呼或旧格式都可能需要人工确认。出现姓名也无法证明人物真的在行动。参照[审查方法](G7审查writing-block.md)看整场。
+`review_required` 会为标准时间轴中的画内、画外台词提供定位。`delivery_only_position_requires_review` 表示括号里只有声源位置。`delivery_only_emotion_requires_review` 提醒复看只标“焦急地”等常见情绪的句子。`delivery_cue_missing`、`delivery_cue_negation` 和 `read_aloud_exceeds_window` 分别提示当句缺少约定读法、该读法可能被否定、实测用时超出书面时窗。`speaker_action_window_requires_review` 表示本镜中没有找到与该句发声重叠、且写到说话人姓名的独立标时行。连续静止、跨句行动、只用身份称呼或旧格式都可能需要人工确认。出现姓名也无法证明人物真的在行动。参照[审查方法](G7审查writing-block.md)看整场。
 
 若已有同场的新旧回片，先核对实际提交稿与素材版本，再按相同时段对照。静音看谁在推进事情、对手何时改变做法。只听声音，辨认谁在问、谁在回避、哪里从急切变成试探。最后带声核对停步、说话、口型和轮声是否接得上。保留实际时码。缺视频时只能判断文字中的设计。
 

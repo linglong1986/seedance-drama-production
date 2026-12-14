@@ -19,6 +19,7 @@
   "dialogue": [
     {
       "id": "D01",
+      "delivery_cue": "干脆收住",
       "kind": "台词",
       "speaker": "摄影师",
       "screen_position": "画外",
@@ -32,6 +33,7 @@
     },
     {
       "id": "D02",
+      "delivery_cue": "音量放轻，后两个字放缓",
       "kind": "台词",
       "speaker": "摄影师",
       "screen_position": "画外",
@@ -70,7 +72,7 @@
   "performance_cues": {
     "shot-01": ["挪半步", "包停住"],
     "shot-02": ["左手离开裤缝", "朝女儿微微摊开"],
-    "shot-03": ["左手接稳提带", "右手才松开", "女儿右手挽上母亲左臂", "母亲收紧左臂"]
+    "shot-03": ["女儿这才低头看见", "左手接稳提带", "右手才松开", "女儿右手挽上母亲左臂", "母亲收紧左臂"]
   },
   "performance_triggers": [
     {"shot_id": "shot-03", "cue": "左手接稳提带", "after_dialogue": "D02", "source_cue": "左手接稳身前的提带"}

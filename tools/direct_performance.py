@@ -1,5 +1,6 @@
 """Evidence for performance review. No lexical test decides whether a performance works."""
 import re
+from decimal import Decimal
 from difflib import unified_diff
 
 from direct_dialogue import (CANONICAL, HEADING, NATURAL, QUOTE, SHOT, TIME_WINDOW,
@@ -39,6 +40,36 @@ def time_window_after_action(prefix):
     return [float(windows[-1][1]), float(windows[-1][2])] if windows else None
 
 
+# Narrow, affirmative labels only. More nuanced delivery is for the reviewer.
+EMOTION_LABEL = re.compile(r"(?:焦急|冷淡|开心|生气|难过|伤心|愤怒|失望|紧张|惊讶|害怕|悲伤|尴尬|激动|委屈|不耐烦|平静)(?:地)?")
+
+
+def delivery_review(expected, actual):
+    """Compare only the aligned event's own cues and a supplied target-language read."""
+    for lock, record in zip(expected, actual):
+        if any(record.get(k) != lock[k] for k in ("speaker", "text")):
+            continue  # The dialogue contract reports misalignment.
+        where = dict(id=lock["id"], speaker=lock["speaker"], time=record.get("time"))
+        if "delivery_cue" in lock:
+            cue = lock["delivery_cue"]
+            deliveries = record.get("fragment_deliveries", [record.get("delivery", "")])
+            if not isinstance(cue, str) or not cue.strip():
+                yield dict(code="invalid_delivery_cue", **where)
+            elif not any(cue in part for part in deliveries):
+                yield dict(code="delivery_cue_missing", cue=cue, **where)
+            elif any(re.search(r"(?:不要|不再|没有|并未|禁止|避免|别|不)" + re.escape(cue), part)
+                     for part in deliveries):
+                yield dict(code="delivery_cue_negation", cue=cue, **where)
+        if "read_aloud_s" in lock:
+            read = lock["read_aloud_s"]
+            if type(read) not in (int, float) or not 0 < read < float("inf"):
+                yield dict(code="invalid_read_aloud_s", **where)
+            elif isinstance(record.get("time"), list) and len(record["time"]) == 2:
+                start, end = (Decimal(str(value)) for value in record["time"])
+                if Decimal(str(read)) > end - start:
+                    yield dict(code="read_aloud_exceeds_window", read_aloud_s=read, **where)
+
+
 def performance_diagnostics(text):
     """Locate missing delivery or concurrent text in the shot where speech starts.
 
@@ -69,12 +100,15 @@ def performance_diagnostics(text):
         location = dict(shot=shot, line=line, speaker=speech["speaker"], time=window)
         concurrent = [body for s, (start, end), body in actions
                       if window and s == shot and start < window[1] and end > window[0]]
+        words = [s.strip() for s in re.split(r"[，,、]", speech["delivery"]) if s.strip() not in ("", position)]
+        if not words and (window or position == "画内"):
+            findings.append(dict(code="delivery_only_position_requires_review", **location))
+        elif words and all(EMOTION_LABEL.fullmatch(s) for s in words):
+            findings.append(dict(code="delivery_only_emotion_requires_review", **location))
         if position == "画外":
             if window and not concurrent:
                 findings.append(dict(code="offscreen_dialogue_visual_context_requires_review", **location))
             continue
-        if speech["delivery"].strip() == "画内":
-            findings.append(dict(code="delivery_only_position_requires_review", **location))
         if window and not any(speech["speaker"] in body for body in concurrent):
             findings.append(dict(code="speaker_action_window_requires_review", **location))
     return findings

@@ -7,11 +7,11 @@ from collections import Counter
 from pathlib import Path
 
 from direct_dialogue import HEADINGS, NATURAL, QUOTE, TIME_WINDOW, VOICE_LINE, sections_of, voice_contract, voice_lines, voice_metadata_fields
+from clip_framing import SHOT_ROW, edge_sizes
 from direct_performance import trigger_review
 from direct_pipeline import unbound_tags, check, digest, load, resolve, subtitle_policy_is_explicit, write
 
 GUIDE = Path(__file__).resolve().parents[1] / "seedance-prompt-compiler/references/model-prompt.md"
-SHOT_START = re.compile(r"^(?:镜头?\s*|S)(\d+)(?=[，,、：:\s]|$)", re.I)
 # Output settings, not narrative cues like “画右”, “脚步声” or “过两秒”.
 PARAM = re.compile(
     r"(?<!\d)(?:9:16|16:9|4:3|3:4|1:1|21:9)(?!\d)|\b\d{3,4}\s*[x×]\s*\d{3,4}"
@@ -107,7 +107,7 @@ def inspect_pair(data, original, model):
         shots, speech, visuals = [], [], {}
         current = None
         for row in rows(text):
-            marker = SHOT_START.match(row)
+            marker = SHOT_ROW.match(row)
             if marker:
                 if NATURAL.search(row):
                     errors.append("separate_voice_row_required")
@@ -160,6 +160,11 @@ def inspect_pair(data, original, model):
         warnings.extend(performance_review(data["performance_cues"], by_id))
     if src_shots == dst_shots:
         warnings.extend(trigger_review(data, model, compact=True))
+        before = edge_sizes(data, original)
+        after = edge_sizes(data, model, compact=True)
+        for side, edge in before.items():
+            if edge["size"] and edge["size"] != after[side]["size"]:
+                warnings.append(f"model_boundary_size_requires_review:{side}:{edge['shot_id']}")
     if src_speech != dst_speech or len(src_speech) < len(data["dialogue"]):
         errors.append("model_speech_or_delivery_changed")
     voices = [r for r in rows(parts["声音"]) if VOICE_LINE.match(r)]

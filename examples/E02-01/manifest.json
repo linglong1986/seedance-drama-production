@@ -19,6 +19,7 @@
   "dialogue": [
     {
       "id": "D01",
+      "delivery_cue": "起声急，见林夏停步尾音放轻",
       "kind": "台词",
       "speaker": "周远",
       "text": "你真的要走？",
@@ -32,6 +33,7 @@
     },
     {
       "id": "D02",
+      "delivery_cue": "短促，尾音微扬",
       "kind": "台词",
       "speaker": "林夏",
       "text": "不然呢？",

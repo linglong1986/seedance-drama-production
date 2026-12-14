@@ -1,4 +1,4 @@
-"""Locate gaps in the written speech track of explicitly ordered, untrimmed clips."""
+"""Locate written speech gaps and shot sizes at verified direct joins."""
 import argparse
 import hashlib
 import json
@@ -6,6 +6,7 @@ import re
 from decimal import Decimal
 from pathlib import Path
 
+from clip_framing import SIZES, edge_sizes, framing_joins
 from direct_dialogue import NATURAL, SHOT, TIME_WINDOW, align_split_dialogue, dialogue_records, sections_of
 
 
@@ -39,6 +40,9 @@ def read_plan(manifest, data):
                 for k in ("clip_id", "function", "audience_change"))
                 or episode_id_for_clip(row["clip_id"]) != plan["episode_id"]):
             raise ValueError("invalid_episode_beat")
+        for key in ("first_size", "last_size"):
+            if key in row and row[key] not in SIZES:
+                raise ValueError(f"invalid_episode_beat_size:{row['clip_id']}:{key}")
         order.append(row["clip_id"])
     if len(order) != len(set(order)) or data["clip_id"] not in order:
         raise ValueError("episode_beats_duplicate_or_missing_clip")
@@ -78,7 +82,7 @@ def _speech(text, data):
 def episode_report(bundles, *, excluded=False):
     """Produce navigation evidence only. No quality verdict or inferred audience response."""
     plans = [read_plan(b["manifest_path"], b["manifest"]) for b in bundles]
-    report = {"status": "OPEN", "basis": "written_speech_only", "review_threshold_s": 10}
+    report = {"status": "OPEN", "basis": "written_speech_and_framing", "review_threshold_s": 10}
     if not any(plans):
         return dict(report, reason="playback_order_not_bound")
     if None in plans or len({p["sha256"] for p in plans}) != 1:
@@ -91,7 +95,8 @@ def episode_report(bundles, *, excluded=False):
     if plan["edit"] != "whole_clips":
         return dict(report, reason="edited_timeline_requires_review")
 
-    spans, speech = [], []
+    spans, speech, edges = [], [], {}
+    unresolved = None
     offset = Decimal(0)
     for clip in plan["order"]:
         bundle = by_id[clip]
@@ -101,13 +106,22 @@ def episode_report(bundles, *, excluded=False):
         if sha != bundle["candidate_sha256"]:
             raise ValueError("frozen_candidate_changed: " + clip)
         duration = Decimal(str(data["duration_s"]))
-        rows = _speech(raw.decode("utf-8-sig"), data)
+        text = raw.decode("utf-8-sig")
+        edges[clip] = edge_sizes(data, text)
+        rows = _speech(text, data)
         if (not duration.is_finite() or duration <= 0 or rows is None
                 or any(not 0 <= a < b <= duration for a, b in rows)):
-            return dict(report, reason="unresolved_speech_timing", clip_id=clip)
+            unresolved = unresolved or clip
+            continue
         speech.extend((offset + a, offset + b) for a, b in rows)
         spans.append((clip, offset, offset + duration, bundle["revision"], sha))
         offset += duration
+
+    report["framing_joins"] = list(framing_joins(plan["order"], edges))
+    if unresolved:
+        return dict(report, reason="unresolved_speech_timing", clip_id=unresolved,
+                    clips=[{key: by_id[clip][key] for key in ("clip_id", "revision", "candidate_sha256")}
+                           for clip in plan["order"]])
 
     # Union simultaneous/overlapping dialogue, OS, VO and split fragments.
     gaps = []

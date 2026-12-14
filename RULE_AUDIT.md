@@ -1,3 +1,7 @@
+# G7-RULE-BINDINGS-1.19 跨段景别和逐句表演
+
+导演、表演、统一执行和项目合同更新至 v9.9.4-DIRECT。按[中英文同稿核对记录](seedance-prompt-compiler/references/template-v1.2-en-notes.md)补充微表情的触发与延续、声画反差、重复台词和目标语试读。新增[试排](seedance-acting/references/reaction-beats.md)与[相邻段景别检查](seedance-g7-reviewer/references/review-pack-export.md)，从分镜、编译到送模和外审核对切点。保留原始模板、历史快照、十五栏、v9.9-DIRECT 项目清单和 G7 响应结构。节拍表景别和逐句核对字段均可选。
+
 # G7-RULE-BINDINGS-1.18 角色说话与试声
 
 表演、统一执行与项目合同更新至 v9.9.3-DIRECT。以 [v1.2 英文原稿](seedance-prompt-compiler/references/template-v1.2-en-notes.md)为准，同一模板的中文译稿供对照。新增[试声例](examples/E05-01/tryout.md)和可选档案字段，原 15 键档案、固定原文及旧版示例保持不变。台词前标注这次说法，送模稿不展开字段表。文本比对不能代替回片核听。

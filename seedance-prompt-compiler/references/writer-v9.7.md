@@ -22,6 +22,12 @@ Write in plain, clear, instruction-style language. Fewer precise words beat many
 
 Trace the visible first frame, the subject’s line of sight and each light source. Use optical effects only where the design supports them. Check actual model capabilities at the selected generation endpoint.
 
+### 两次核对
+
+跨段时，在批准设计中并排看上一末镜与下一首镜的取景范围。直拼处必须换景别。用【光学与景别】按镜号逐行写清每镜主体和可见边界，变化镜写起幅和落幅。上一段已把围裙推到对方手里停住，下一段切近就从两双手仍在原位开始。各段独立写足画面，保留手的归属、方向、视线和神色。缺依据或拍法相冲突时，把问题交回导演。
+
+近景连读[表演试排](../../seedance-acting/references/reaction-beats.md)。台词行前的提示要让人听出当句在做什么。时间轴另一行让人看出变化从哪里来、发生在开口前还是话说到一半、收声后剩下什么。笑着作答也可语调平直，真正的变化可能留给另一个人。已批整句中的转折优先写在一个括号内。原话只在发声处出现，勿因解释停顿再念一次。
+
 ## WORKFLOW
 
 1. **Read as a director.** Find the dramatic shape: where the scene turns, lands, breathes.
