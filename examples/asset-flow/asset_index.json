@@ -1,0 +1,182 @@
+{
+  "format": "seedance-assets/1",
+  "coverage": [
+    {
+      "path": "../E03/locked.md",
+      "scope": "E03 独立完结教学剧",
+      "status": "已读",
+      "sha256": "9366a0330e41ec41377d24562227559bcd5dbe7b1a6dfbf035c7681d64899da1"
+    }
+  ],
+  "style": {
+    "frame": "竖屏 9:16",
+    "light": "傍晚南窗柔光",
+    "material": "暖色写实，木纹、真实肤色",
+    "sound": "同期对白、动作及店内底声"
+  },
+  "inventory": {
+    "主要人物": [
+      "E03-LUO",
+      "E03-YAO"
+    ],
+    "次要人物": [],
+    "群演": [],
+    "动物生物": [],
+    "年龄": [
+      "均为成年人，具体年龄未知"
+    ],
+    "服装造型": [
+      "APRON"
+    ],
+    "高频场景": [
+      "SHOP"
+    ],
+    "临时场景": [],
+    "道具": [
+      "KEY",
+      "APRON"
+    ],
+    "交通工具": [],
+    "信息": [],
+    "音色与声音": [
+      "../E03/voices.json#E03-LUO",
+      "布料摩擦、钥匙落台和店内底声"
+    ],
+    "特殊状态": [
+      "KEY#先藏后现"
+    ]
+  },
+  "entities": {
+    "E03-LUO": {
+      "name": "罗姨",
+      "type": "character",
+      "voice_profile_id": "E03-LUO",
+      "identity": "店主",
+      "age": "成年",
+      "masters": {},
+      "approved_looks": {}
+    },
+    "E03-YAO": {
+      "name": "姚宁",
+      "type": "character",
+      "identity": "试工者",
+      "age": "成年",
+      "voice_profile_id": null
+    },
+    "SHOP": {
+      "name": "小吃店",
+      "type": "scene",
+      "space_version": "V1",
+      "landmark": "木柜台西北角",
+      "main_light": "南窗",
+      "mode": "LAYOUT_ONLY"
+    },
+    "APRON": {
+      "name": "蓝围裙",
+      "type": "prop",
+      "fixed_color": "蓝",
+      "initial_state": "姚宁双手捧着"
+    },
+    "KEY": {
+      "name": "店门钥匙",
+      "type": "prop",
+      "initial_state": "唯一一把，罗姨右手，台下",
+      "first_visible": "E03-02/01"
+    }
+  },
+  "assets": [
+    {
+      "id": "KEY-V1",
+      "entity_id": "KEY",
+      "asset_type": "prop",
+      "visual_version": "V1",
+      "source_refs": [
+        "../E03/locked.md#L10-L12"
+      ],
+      "parent_asset_ids": [],
+      "dependencies": [],
+      "approved_attributes": [
+        "visible_side"
+      ],
+      "mutable_attributes": [],
+      "applicable_scope": [],
+      "approval_status": "DESIGN",
+      "approval_refs": [],
+      "quality_report": {},
+      "file_path": null,
+      "sha256": null
+    },
+    {
+      "id": "APRON-V1",
+      "entity_id": "APRON",
+      "asset_type": "prop",
+      "visual_version": "V1",
+      "source_refs": [
+        "../E03/locked.md#L10-L12"
+      ],
+      "parent_asset_ids": [],
+      "dependencies": [],
+      "approved_attributes": [
+        "appearance"
+      ],
+      "mutable_attributes": [],
+      "applicable_scope": [],
+      "approval_status": "DESIGN",
+      "approval_refs": [],
+      "quality_report": {},
+      "file_path": null,
+      "sha256": null
+    },
+    {
+      "id": "SHOP-V1",
+      "entity_id": "SHOP",
+      "asset_type": "plate",
+      "visual_version": "V1",
+      "source_refs": [
+        "../E03/locked.md#L10"
+      ],
+      "parent_asset_ids": [],
+      "dependencies": [],
+      "approved_attributes": [
+        "space_light"
+      ],
+      "mutable_attributes": [],
+      "applicable_scope": [],
+      "approval_status": "DESIGN",
+      "approval_refs": [],
+      "quality_report": {},
+      "file_path": null,
+      "sha256": null
+    }
+  ],
+  "events": [
+    {
+      "entity_id": "APRON",
+      "clip_id": "E03-01",
+      "change_ref": "../E03/plan.md#E03-01",
+      "in": "姚宁双手捧",
+      "out": "台角叠好，姚宁搭近端、罗姨抵远端"
+    },
+    {
+      "entity_id": "KEY",
+      "clip_id": "E03-01",
+      "change_ref": "../E03/plan.md#E03-01",
+      "in": "罗姨右手台下",
+      "out": "罗姨右手台下"
+    },
+    {
+      "entity_id": "APRON",
+      "clip_id": "E03-02",
+      "change_ref": "../E03/plan.md#E03-02",
+      "in": "台角叠好，姚宁搭近端、罗姨抵远端",
+      "out": "姚宁左臂揽回"
+    },
+    {
+      "entity_id": "KEY",
+      "clip_id": "E03-02",
+      "change_ref": "../E03/plan.md#E03-02",
+      "in": "罗姨右手台下",
+      "out": "姚宁右手收下"
+    }
+  ]
+}

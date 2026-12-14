@@ -303,12 +303,30 @@ def creation_outputs(response, directory):
 
 
 def clip_contract(data):
+    from asset_delivery import safe_contract, require_production_rows
+    safe_contract(data)
+    if data.get("clip_id"):
+        require_production_rows(data.get("assets", []))
     return {k: v for k, v in data.items() if k not in {"design", "final", "rule_refs", "creation_rule_mode"}}
 
 
 def creation_prompt(data, sources, rules, *, audit=None):
     """Render the model input without mutating the source bindings or G7 evidence."""
     contract = clip_contract(data)
+    # Keep the index in G7 evidence only. The writer already has the checked upload rows.
+    if data.get("asset_index"):
+        bound = data["asset_index"]
+        sources = [s for s in sources if not (bound.get("sha256") and s.get("sha256") == bound["sha256"])]
+        contract.pop("asset_index", None)
+    # These paths are for evidence verification only.
+    for field in ("external_evidence", "protected_files"):
+        contract.pop(field, None)
+    if data.get("assets"):
+        from asset_delivery import writer_rows
+        contract["assets"] = writer_rows(data["assets"])
+    from asset_delivery import validate_source
+    for item in sources:
+        validate_source(item.get("content"), data.get("dialogue", []))
     rules, selection = select_rules(data, rules, ruleset_digest(rule_bindings(rules)))
     if audit is not None:
         audit.update(selection)
@@ -332,6 +350,11 @@ def creation_prompt(data, sources, rules, *, audit=None):
         )
         if data.get("performance_triggers"):
             performance += "performance_triggers 中的 after_dialogue 只约束指定动作在对应发声结束后开始。"
+    if any(a.get("asset_type") for a in data.get("assets", [])):
+        asset += ("【参考素材】按上传顺序逐行原样照录每条 binding_line，禁止增减职责。"
+                  "本段仅按给出的素材标记和 reference_role 调用。identity 锁身份，appearance 锁外观，costume 只取衣着，"
+                  "space 与 light 只取空间与光线，space_light 兼取二者，机位和调度遵循导演。visible_side 只取可见面，"
+                  "voice 只取音色，frame 只约束指定瞬间，motion 只取动作。正文不带参考图版式、标签或制图参数。")
     if any("voice_bindings" in a for a in data.get("assets", [])):
         asset += ("混合音频只占一个上传槽。按 voice_bindings 将各角色单独写成"
                   "「姓名音色参考：素材标记；仅取起点–终点秒」，逐人保留音频源区间，使用同一真实标记。")
@@ -466,6 +489,8 @@ def _episode_task_bundles(args, current_directory, current_final, current_packet
         if item["source_hash"] and direct.digest(manifest) != item["source_hash"]:
             raise ValueError("registered_input_changed: " + str(manifest))
         data = direct.load(manifest)
+        from asset_delivery import verify
+        verify(data, manifest.parent)
         final = current_final if item["current"] else direct.resolve(manifest.parent, data["final"])
         if not final.is_file():
             return episode_id, None, task_rows
@@ -780,6 +805,10 @@ def run_direct(args):
         if conflict := conflicting_plan(plan, data["clip_id"]):
             raise ValueError(conflict)
         sources = [read_bound(manifest.parent, item) for item in data["source_files"]]
+        from asset_delivery import verify, voice_review
+        verify(data, manifest.parent)
+        if any("entity_id" in a for a in data["assets"]):
+            summary["asset_review"] = voice_review(data, sources)
         locks = {}
         voice_errors = direct.voice_contract(data["dialogue"], sources, manifest=data, locks=locks)
         direct.mixed_voice_maps(data, sources, locks, voice_errors)
@@ -834,7 +863,12 @@ def run_direct(args):
         for item in external_evidence:
             if direct.digest(Path(item["path"])) != item["sha256"]:
                 raise ValueError("external_evidence_changed")
+        verify(data, manifest.parent)
         text = creation_outputs(response, directory)
+        from asset_delivery import prompt_leak, verify_roles
+        if leak := prompt_leak(text, data.get("dialogue", [])):
+            raise ValueError(leak)
+        verify_roles(data["assets"], dict(direct.sections_of(text)).get("参考素材", ""))
         final_path.parent.mkdir(parents=True, exist_ok=True)
         with final_path.open("x", encoding="utf-8", newline="\n") as output:
             output.write(text + "\n")

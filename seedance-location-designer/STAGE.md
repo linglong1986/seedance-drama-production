@@ -1,6 +1,6 @@
 设计场景空间地图，按需生成空场景参考。
 
-先完整读取 [含画外动线、手机可见面和逐镜预检的阶段交接合同](references/stage-contract.md)，按其输入、权限和输出执行。默认采用 `LAYOUT_ONLY`。仅在明确要求生成空场景图时进入 `ASSET_GENERATION` 并读取[制图方法](references/higgsfield-locations.source.md)。本阶段只提出可行机位，导演批准后才能锁定。
+先完整读取 [含画外动线、手机可见面和逐镜预检的阶段交接合同](references/stage-contract.md)，按其输入、权限和输出执行。默认采用 `LAYOUT_ONLY`。仅在明确要求生成空场景图时进入 `ASSET_GENERATION`，直接用 GPT 按[七段式空景模板](../seedance-asset-designer/templates/scene-plate.md)制图。旧平台原件只供追溯，不加载、不执行。本阶段只提出可行机位，导演批准后才能锁定。
 
 在整集节拍之后、导演分镜之前建立或复核地图。参考[不出图的柜台示例](../examples/E03/location-map.md)。同场复用同版依据，注明本段进出状态和变化。独立文字图按 `location_map` 归档，嵌在已有绑定正文里的地图不必另建文件。
 

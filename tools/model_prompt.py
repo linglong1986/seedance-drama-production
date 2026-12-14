@@ -117,6 +117,16 @@ def performance_review(cues, visuals):
 def inspect_pair(data, original, model):
     """Check explicit fields only. A matching line cannot attest action or delivery quality."""
     errors, warnings = [], []
+    from asset_delivery import private_fields, prompt_leak, verify_roles, writer_rows
+    for body in (original, model):
+        if leak := prompt_leak(body, data.get("dialogue", [])):
+            errors.append(leak)
+    try:
+        private_fields(data)
+        writer_rows(data["assets"])
+        verify_roles(data["assets"], dict(sections_of(original)).get("参考素材", ""))
+    except ValueError as exc:
+        errors.append(str(exc))
     parts = dict(sections_of(original))
     if list(parts) != HEADINGS:
         raise ValueError("complete_direct_required")
@@ -258,6 +268,8 @@ def inspect_pair(data, original, model):
 
 def save_delivery(directory, data, candidate, value, guide):
     """Additional files belong to this run only. The fifteen-column source stays intact."""
+    from asset_delivery import require_production_rows
+    require_production_rows(data["assets"])
     text = (value.strip() if isinstance(value, str) else "") + "\n"
     report = inspect_pair(data, candidate.read_text(encoding="utf-8"), text)
     report.update(source_review=load(directory / "check.json")["review_required"],
@@ -286,6 +298,9 @@ def main():
     parser.add_argument("model_prompt", type=Path)
     args = parser.parse_args()
     result = check(args.manifest)
+    if any(issue["code"] == "legacy_visual_review_only" for issue in result["review_required"]):
+        result["errors"].append({"code": "legacy_visual_requires_migration"})
+        result.update(decision="FAIL", deterministic_pass=False)
     if not result["errors"]:
         source_review = result["review_required"]
         data = load(args.manifest)

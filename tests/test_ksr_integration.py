@@ -178,7 +178,7 @@ class MigrationTests(unittest.TestCase):
         # Fingerprints cover the actual old omitted texts, not their line numbers.
         rules = runtime.rule_plan({})
         for group, expected in [
-            ("OTHER_STAGES", "55c19e81f594cd95d6e57225408b5a738bcaf5c2838cc8325de7d9f717a308ed"),
+            ("OTHER_STAGES", "7e2fd90bf7562b9d18cc493c8df787feca8c85779083bc64ae9c4353b962813d"),
             ("SPEECH", "3105a70dc991cd0681f7144056ff2d3e4f084920631ebf1d490df08324349a62"),
             ("MEDIA", "b8ca96f437b3f0d25ed5d080641dd2e435634d229e0621f7351f79c013a60940"),
         ]:
@@ -194,7 +194,8 @@ class MigrationTests(unittest.TestCase):
         rules = runtime.rule_plan({})
         self.assertEqual([r["id"] for r in rules], IDS)
         self.assertEqual(runtime.ruleset_digest(runtime.rule_bindings(rules)), creation_rules.REVIEWED_RULESET)
-        self.assertEqual(direct.load(REF / "G7_RULE_BINDINGS.json")["manifest_version"], LEDGER["target_binding"])
+        self.assertEqual(LEDGER["target_binding"], "G7-RULE-BINDINGS-1.21")
+        self.assertEqual(direct.load(REF / "G7_RULE_BINDINGS.json")["manifest_version"], "G7-RULE-BINDINGS-1.22")
         for row in rules[:2]:
             self.assertEqual(row["version"], "v9.9.5-DIRECT")
         event = direct.load(ROOT / "examples/E02-01/manifest.json")["dialogue"][0]

@@ -1,0 +1,19 @@
+[
+  {
+    "id": "A",
+    "roles": [
+      "face",
+      "hair",
+      "headpiece"
+    ]
+  },
+  {
+    "id": "B",
+    "roles": [
+      "costume",
+      "footwear",
+      "body",
+      "accessories"
+    ]
+  }
+]

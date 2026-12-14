@@ -205,7 +205,7 @@ def timeline_errors(timeline, duration):
     return issues
 
 
-def check(manifest):
+def check(manifest, *, frozen_review=False):
     """Return deterministic findings separately from source/semantic review."""
     errors, review, bindings = [], [], {}
     result = {"version": VERSION, "entrypoint": "DIRECT", "errors": errors, "review_required": review,
@@ -358,6 +358,19 @@ def check(manifest):
         for tag in unbound_tags(data["assets"], text):
             errors.append({"code": "asset_not_bound", "reference": tag})
         check_assets(data, base, sections.get("参考素材", ""), errors, review, bindings, mixed)
+        from asset_delivery import prompt_leak, verify, verify_roles, voice_review
+        if leak := prompt_leak(text, data["dialogue"]):
+            errors.append({"code": leak})
+        try:
+            if notice := verify(data, base, frozen=frozen_review, preview=True):
+                review.append({"code": notice})
+            verify_roles(data["assets"], sections.get("参考素材", ""))
+            if any("entity_id" in item for item in data["assets"]):
+                review.extend(voice_review(data, voice_sources))
+            if frozen_review and data["assets"]:
+                review.append({"code": "frozen_asset_media_recheck_open"})
+        except (OSError, ValueError) as issue:
+            errors.append({"code": str(issue).split(":")[0], "detail": str(issue)})
         for seam in data["continuity"].get("seams", []):
             if seam["status"] != "CONFIRMED":
                 review.append({"code": "direct_seam_open", "seam": seam["id"]})
@@ -559,6 +572,8 @@ def dispatch(args):
                 if data.get("version") not in SUPPORTED_MANIFEST_VERSIONS or not isinstance(rev, str) or not rev.strip():
                     raise ValueError("version_or_revision_invalid")
                 rule_mode(data)
+                from asset_delivery import verify
+                verify(data, path.parent)
                 plan = read_plan(path, data)
                 if conflict := conflicting_plan(plan, data["clip_id"]):
                     notices.append({"code": "same_planned_shot_size", "clip_id": data["clip_id"], "detail": conflict})

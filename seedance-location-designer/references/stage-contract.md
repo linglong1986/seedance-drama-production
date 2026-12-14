@@ -1,6 +1,6 @@
 # 场景设计交接合同
 
-默认输出文字空间图。仅在用户明确要求制图时，按 `seedance-location-designer/references/higgsfield-locations.source.md` 的制图方法执行。工具不可用时交付七段提示词并标明未生成。
+默认输出文字空间图。仅在用户明确要求制图时，直接使用 GPT 生图，沿用 Locations 七段设计。工具不可用时交付七段提示词并标明未生成。
 
 职责：
 
@@ -94,17 +94,17 @@
 
 用户要求制作场景参考图时才执行。
 
-完整保留原始 Locations Skill 的生成规则：
+保留 Locations 的空间设计和验收方式。全剧图片统一由 GPT 生成。
 
 - 空场景。
-- Soul Cinema。
-- `soul_cinematic`。
-- 2K。
+- 直接用 GPT 生图，无需选择平台。
+- 不继承此前图片和生成参数。
+- 目标 2K，以当前支持的尺寸为准。
 - Rooms are the exception: skip the clay。
 - One prompt, no clay, no references。
 - 七个场景提示词区块。
 - 两次生成，人工选择。
-- 原始场景验收清单。
+- 按真实感、地标、光源、无人和通道逐项验收。
 - 不合格时只修改一个区块，再执行一次。
 
 必须保留原文的七个区块：

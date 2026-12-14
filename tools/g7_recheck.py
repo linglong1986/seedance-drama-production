@@ -92,7 +92,7 @@ def revision_context(base, row, old, path, sha, args, stage, include):
 
     manifest_path = root / "manifest.json"
     direct.write(manifest_path, data)
-    report = direct.check(manifest_path)
+    report = direct.check(manifest_path, frozen_review=True)
     if report["errors"]:
         raise ValueError(f"revision DIRECT check failed: {clip}: {report['errors']}")
     sources = [runtime.read_bound(root, item) for item in data["source_files"]]

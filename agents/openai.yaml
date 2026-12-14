@@ -1,4 +1,4 @@
 interface:
-  display_name: "Seedance 真人短剧 v9.9 DIRECT"
-  short_description: "从整集节拍经文字空间图、导演调度、对手反应与语气逐段编译 Seedance 提示词，按集准备独立外审"
-  default_prompt: "使用 $seedance-drama-production，按 v9.9 DIRECT 从锁稿推进到本次指定的交付阶段。"
+  display_name: "Seedance 短剧制作 · DIRECT"
+  short_description: "从全剧分析、视觉与声音资产到分集导演表演、逐段编译和 G7 外审包"
+  default_prompt: "使用 $seedance-drama-production，按本次指定范围推进。图片直接用 GPT 生成，无需选择平台。人物四宫格只用已确认的大头照母图，母图不进入正片参考。"

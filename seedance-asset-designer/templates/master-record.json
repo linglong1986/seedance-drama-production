@@ -1,0 +1,23 @@
+{
+  "id": "HEAD-001-V1",
+  "entity_id": "CHAR-001",
+  "asset_type": "headshot_master",
+  "visual_version": "V1",
+  "source_refs": [
+    "锁稿#定位"
+  ],
+  "parent_asset_ids": [],
+  "dependencies": [],
+  "approved_attributes": [
+    "design"
+  ],
+  "mutable_attributes": [],
+  "applicable_scope": [],
+  "approval_status": "DESIGN",
+  "approval_refs": [],
+  "quality_report": {},
+  "file_path": null,
+  "sha256": null,
+  "origin": "original_headshot",
+  "age_stage": "default"
+}
