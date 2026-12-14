@@ -22,9 +22,25 @@ FILES = (("MODEL-GUIDE", "model_guide", "model-prompt.md"),
          ("MODEL-PROMPT", "model_prompt", "model_prompt.txt"))
 
 
+def delivery_sections(guide):
+    """Only use complete sections. A changed outline keeps the whole guide available."""
+    lines = guide.splitlines(keepends=True)
+    sections = ("## 只整理最终措辞", "## 保留切点和表演", "## 对照交付", "## 表演核对示例")
+    positions = [n for n, line in enumerate(lines) if line.strip() in sections]
+    if tuple(lines[n].strip() for n in positions) == sections:
+        return "".join(lines[positions[0]:positions[-1]]).rstrip()
+    return guide
+
+
 def guide_text(*, omitted_groups=()):
-    """Take only method excerpts from the reviewed templates, never their sample settings."""
+    """Use the shorter method excerpts only alongside the reviewed Clip rules."""
+    guide = GUIDE.read_text(encoding="utf-8")
     writer = [34, 35, 36, 60, 135, 150, 206, 208]
+    if "other_stages" in omitted_groups:
+        excerpt = delivery_sections(guide)
+        if excerpt != guide:
+            guide = excerpt
+            writer = [35, 36, 60, 206, 208]
     if "speech" in omitted_groups:
         writer = [n for n in writer if n not in (60, 150)]  # Voice continuity and voice profile.
     if "media" in omitted_groups:
@@ -35,7 +51,7 @@ def guide_text(*, omitted_groups=()):
         (GUIDE.with_name("template-v1.2.txt"), (5,)),
         (GUIDE.with_name("template-v1.2-en-notes.md"), (7, 8, 9)),
     )
-    parts = [GUIDE.read_text(encoding="utf-8"), "## 方法摘录，仅供对照。原稿栏序与授权范围不变，摘录本身不进送模正文。"]
+    parts = [guide, "## 方法摘录，仅供对照。原稿栏序与授权范围不变，摘录本身不进送模正文。"]
     for path, numbers in sources:
         lines = path.read_text(encoding="utf-8").splitlines()
         parts.append("### " + path.name + "\n\n" + "\n".join(lines[n - 1] for n in numbers))

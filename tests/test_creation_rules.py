@@ -76,6 +76,70 @@ class CreationRulesTests(unittest.TestCase):
             self.assertIn("Bind the references", guide)
             self.assertIn("Acting and micro-", guide)
 
+    def test_example_packets_trim_rules_without_trimming_any_project_source(self):
+        examples = ROOT / "examples"
+        manifests = [*examples.glob("*/manifest.json"), *examples.glob("E03/E03-??.json")]
+        self.assertGreaterEqual(len(manifests), 6)
+        for path in manifests:
+            with self.subTest(clip=path.parent.name, file=path.name):
+                data = direct.load(path)
+                sources = [runtime.read_bound(path.parent, item) for item in data["source_files"]]
+                audit = {}
+                packet = runtime.creation_prompt(data, sources, self.rules, audit=audit)
+                contract, rest = packet.split("\n轻量锁稿合同\n")[1].split("\n本段源依据及直接接缝\n")
+                raw, rules = rest.split("\n本次适用的静态专业规则\n")
+                self.assertEqual(json.loads(contract), runtime.clip_contract(data))
+                self.assertEqual(json.loads(raw), sources)
+                self.assertEqual(audit["sent_chars"], sum(len(r["content"]) for r in json.loads(rules)))
+                self.assertEqual(audit["sent_chars"], direct.check(path)["creation_rule_preview"]["sent_chars"])
+                # Only a regression ceiling for the repository's text-only examples.
+                if "media" in audit["omitted_groups"]:
+                    self.assertLessEqual(audit["sent_chars"], 16000)
+                for cue in ("声源", "逐字照录", "跨镜、跨 Clip", "情绪变化", "心声", "听者",
+                            "切点", "重心", "取景上下沿", "起止和小数秒", "动作与发声分行"):
+                    self.assertIn(cue, packet)
+                self.assertEqual(packet.count("先定摄影机站点，再判断当前能看见的手机表面"), 1)
+
+    def test_bound_plans_skip_only_setup_and_excerpts_replay(self):
+        data = direct.load(ROOT / "examples/E03/E03-01.json")
+        for partial in (True, False):
+            for assets in ([], [{"kind": "audio", "reference": "@audio1"}]):
+                for spoken in ([], data["dialogue"]):
+                    files = [dict(s, line_range=[1, 2]) if partial and s["kind"] == "location_map"
+                             else s for s in data["source_files"]]
+                    spec = dict(data, source_files=files, dialogue=spoken, assets=assets)
+                    rows, info = select_rules(spec, self.rules, self.digest)
+                    self.assertEqual("location_map" in info["handoffs"], not partial)
+                    self.assertIn("director_design", info["handoffs"])
+                    for original, sent in zip(self.rules, rows):
+                        evidence = info["excerpts"][sent["id"]]
+                        lines = original["content"].splitlines(keepends=True)
+                        for start, end in reversed(evidence["omitted_lines"]):
+                            self.assertTrue(1 <= start <= end <= len(lines))
+                            del lines[start-1:end]
+                        self.assertEqual("".join(lines), sent["content"])
+                        self.assertEqual(hashlib.sha256(sent["content"].encode()).hexdigest(),
+                                         evidence["sent_sha256"])
+                    body = "\n".join(r["content"] for r in rows)
+                    self.assertEqual("文字图可以是短段落" in body, partial)
+                    self.assertEqual("混合音频须给各角色" in body, bool(assets))
+                    self.assertEqual("逐字照录 `voice_ref`" in body, bool(spoken))
+                    for cue in ("不能擅改锁定方案", "未决条件", "遮挡物", "画外", "固定机位"):
+                        self.assertIn(cue, body)
+
+    def test_delivery_guide_keeps_locked_lines_and_falls_back_to_the_complete_method(self):
+        short = model_prompt.guide_text(omitted_groups=["other_stages", "media"])
+        full = model_prompt.guide_text()
+        self.assertLess(len(short), 0.7 * len(full))
+        for term in ("混合音频映射逐人照录", "动作时窗", "每人一条固定音色原文", "逐行原样复制",
+                     "after_dialogue", "禁止按字数截断", "Voice continuity (2.5)", "micro-expressions"):
+            self.assertIn(term, short)
+        self.assertNotIn("## 表演核对示例", short)
+        self.assertIn("## 表演核对示例", full)
+        for changed in (full.replace("## 对照交付", "## 改名"), full.replace("## 表演核对示例", "## 改名"), full + "\n## 只整理最终措辞",
+                        "## 表演核对示例\n## 只整理最终措辞\n"):
+            self.assertEqual(model_prompt.delivery_sections(changed), changed)
+
     def test_full_fallback_and_unknown_mode(self):
         for data, digest, reason in [
             ({**self.data, "creation_rule_mode": "full"}, self.digest, "requested"),
