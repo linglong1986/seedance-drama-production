@@ -2,13 +2,18 @@
 import argparse
 import hashlib
 import json
+import math
+import sys
 import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-from direct_dialogue import (HEADINGS, QUOTE, align_split_dialogue, dialogue_records, dialogue_diagnostics,
+if str(ROOT / "validators") not in sys.path:
+    sys.path.insert(0, str(ROOT / "validators"))
+from fov_validator import ANGLE, APPROVED_FOV, compare_fov_files
+from direct_dialogue import (HEADINGS, QUOTE, NATURAL, TIME_WINDOW, SHOT, align_split_dialogue, dialogue_records, dialogue_diagnostics,
                              sections_of, shots_of, voice_contract, voice_lines, voice_metadata_fields)
 from clip_framing import conflicting_plan, edge_sizes, framing_review
 from creation_rules import rule_mode, select_rules
@@ -35,24 +40,23 @@ def crosses_shot_cut(interval, shots):
     return len(covered) > 1
 
 
-def declares_crosscut_voice_bridge(text, speaker, dialogue_text):
-    """Require the same utterance and speaker to continue across an edit."""
-    lines = text.splitlines()
-    utterance_line = next((line for line in lines if dialogue_text in line), "")
-    sound_section = dict(sections_of(text)).get("声音", "")
-    relevant_lines = [utterance_line]
-    if sound_section:
-        relevant_lines.extend(sound_section.splitlines())
+def declares_crosscut_voice_bridge(text, expected, actual, repeated):
+    """Use the parsed occurrence. A repeated line needs an event-specific sound note."""
+    speaker = expected["speaker"]
+    relevant_lines = actual.get("source_line", "").splitlines()
+    sound = dict(sections_of(text)).get("声音", "")
+    for line in sound.splitlines():
+        if not repeated or re.search(r"(?<![\w-])" + re.escape(expected["id"]) + r"(?![\w-])", line):
+            relevant_lines.append(line)
     bridge_terms = (r"(?:跨切.{0,24}(?:续声|延续|持续|同场|保留)|"
                     r"(?:原声|同一声源|同一声音).{0,16}跨切)")
     return any(speaker in line and re.search(bridge_terms, line) for line in relevant_lines)
 
 
-ASSET_TAG = re.compile(r"@(?:[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|(?:图片?|视频|音频)\d+)|<<<[^<>]+>>>")
+ASSET_TAG = re.compile(r"@(?:[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|(?:图片?|图像|视频|音频)\d+)|<<<[^<>]+>>>")
 
 
 def unbound_tags(assets, text):
-    from direct_dialogue import NATURAL
     allowed = {tag for item in assets for tag in ASSET_TAG.findall(item["reference"])}
     # A spoken account name is not an upload. Keep tags in delivery instructions.
     tags = set()
@@ -79,7 +83,7 @@ def subtitle_policy_is_explicit(text):
         no_name_straps = re.search(r"(?:或|和|及)(?:任何)?(?:人名条|姓名条|人物字幕条)", normalized)
     contradictory_overlay = re.search(
         r"(?:但|却|仍|同时)(?:生成|显示|出现).{0,8}(?:叠字|文字叠加|额外文字|字幕|人名条)", normalized)
-    for match in re.finditer(r"(?:生成|显示|加上|添加|加入|叠加|出现)(?:对白字幕|字幕|额外叠字|叠字|人名条|姓名条)", normalized):
+    for match in re.finditer(r"(?:生成|显示|加上|添加|加入|叠加|出现)(?:中文|双语|英文|对白)?(?:字幕|额外叠字|叠字|人名条|姓名条)", normalized):
         if not re.search(r"(?:不|无|勿|别|禁止|不要|不得|无需|不能|避免|不再|不应)$", normalized[:match.start()]):
             return False
     return bool(no_subtitles and (no_overlays or no_text) and (no_name_straps or no_text)
@@ -105,6 +109,82 @@ def write(path, value):
     temporary.replace(path)
 
 
+def validate_manifest(data):
+    """Reject impossible locked inputs before reserving any model work."""
+    for key in ("clip_id", "final", "duration_s", "source_files", "dialogue", "shots", "assets", "continuity", "external_gates"):
+        if key not in data:
+            raise ValueError("missing_field " + key)
+    if data.get("version") not in SUPPORTED_MANIFEST_VERSIONS:
+        raise ValueError("version_mismatch")
+    for key in ("source_files", "dialogue", "shots", "assets", "external_gates"):
+        if not isinstance(data[key], list):
+            raise ValueError("invalid_list " + key)
+    if not data["source_files"] or not data["shots"]:
+        raise ValueError("empty_source_or_shots")
+
+    def number(x):
+        return type(x) in (int, float) and math.isfinite(x)
+    duration = data["duration_s"]
+    if not number(duration) or duration <= 0:
+        raise ValueError("invalid_duration")
+    for group in ("shots", "dialogue"):
+        seen = set()
+        previous = 0
+        for item in data[group]:
+            name = item.get("id")
+            if not isinstance(name, str) or not name.strip() or name in seen:
+                raise ValueError("duplicate_dialogue_id" if group == "dialogue" else "shot_coverage_or_duplicate_id")
+            seen.add(name)
+            window = item.get("time")
+            if (not isinstance(window, list) or len(window) != 2 or not all(map(number, window))
+                    or not 0 <= window[0] < window[1] <= duration):
+                raise ValueError(f"invalid_{group}_window:{name}")
+            if group == "shots":
+                if window[0] != previous:
+                    raise ValueError("shot_gap_overlap_or_duration")
+                previous = window[1]
+            elif (not all(item.get(k) for k in ("text", "speaker", "voice_ref", "screen_position"))
+                  or item.get("time_mode", "window") not in ("exact", "window")
+                  or item.get("kind", "台词") not in ("台词", "旁白", "心声")):
+                raise ValueError("invalid_dialogue_contract:" + name)
+        if group == "shots" and previous != duration:
+            raise ValueError("shot_coverage_or_duplicate_id")
+    if not all(data["continuity"].get(side) for side in ("in", "out")):
+        raise ValueError("missing_continuity")
+
+
+def unapproved_angles(text):
+    values = []
+    for line in text.splitlines():
+        speech = NATURAL.search(line)
+        for match in ANGLE.finditer(line[:speech.start("text")] if speech else line):
+            value = float(match[1] or match[2])
+            if value not in APPROVED_FOV:
+                values.append(value)
+    return values
+
+
+def timeline_errors(timeline, duration):
+    """Only explicit timing in action prose and delivery prefixes is metadata."""
+    issues = []
+    shot = None
+    for n, line in enumerate(timeline.splitlines(), 1):
+        marker = SHOT.match(line)
+        if marker:
+            shot = float(marker[2]), float(marker[3])
+            line = line[marker.end():]
+        speech = NATURAL.search(line)
+        prefix = line[:speech.start()] if speech else line
+        for span in TIME_WINDOW.finditer(prefix):
+            start, end = map(float, span.groups())
+            if (not 0 <= start < end <= duration
+                    or re.search(r"[-−－]\s*$", prefix[:span.start()])):
+                issues.append(dict(code="timeline_time_outside_clip", line=n))
+            elif shot and not shot[0] <= start < shot[1]:
+                issues.append(dict(code="timeline_start_outside_shot", line=n))
+    return issues
+
+
 def check(manifest):
     """Return deterministic findings separately from source/semantic review."""
     errors, review, bindings = [], [], {}
@@ -113,16 +193,7 @@ def check(manifest):
     try:
         data = load(manifest)
         base = manifest.parent
-        for key in ("clip_id", "final", "duration_s", "source_files", "dialogue", "shots", "assets", "continuity", "external_gates"):
-            if key not in data:
-                raise ValueError("missing_field " + key)
-        if data.get("version") not in SUPPORTED_MANIFEST_VERSIONS:
-            raise ValueError("version_mismatch")
-        for key in ("source_files", "dialogue", "shots", "assets", "external_gates"):
-            if not isinstance(data[key], list):
-                raise ValueError("invalid_list " + key)
-        if not data["source_files"] or not data["shots"]:
-            raise ValueError("empty_source_or_shots")
+        validate_manifest(data)
         from direct_runtime import read_bound, rule_plan, rule_bindings, ruleset_digest
         rules = rule_plan(data)
         result["ruleset_sha256"] = ruleset_digest(rule_bindings(rules))
@@ -192,9 +263,6 @@ def check(manifest):
             review.append(notice)
         if len(actual_dialogue) != len(data["dialogue"]):
             errors.append({"code": "dialogue_count_changed"})
-        ids = [item["id"] for item in data["dialogue"]]
-        if len(ids) != len(set(ids)):
-            errors.append({"code": "duplicate_dialogue_id"})
         for expected, actual in zip(data["dialogue"], actual_dialogue):
             for key in ("speaker", "text", "voice_ref", "screen_position"):
                 if key not in actual:
@@ -204,17 +272,13 @@ def check(manifest):
                     errors.append({"code": "dialogue_contract_changed", "id": expected["id"], "field": key})
             # Legacy manifests may describe a voice-over without locking its kind.
             kind = expected.get("kind")
-            if kind is not None and kind not in ("台词", "心声", "旁白"):
-                raise ValueError("invalid_dialogue_kind:" + expected["id"])
             if kind and actual.get("kind") != kind:
                 errors.append({"code": "dialogue_contract_changed", "id": expected["id"], "field": "kind"})
             elif not actual.get("kind") or (not kind and actual["kind"] != "台词"):
                 review.append({"code": "dialogue_kind_unresolved", "id": expected["id"]})
             mode = expected.get("time_mode", "window")
-            if mode not in ("window", "exact"):
-                raise ValueError("invalid_dialogue_time_mode:" + expected["id"])
             if actual.get("time") is None:
-                review.append({"code": "dialogue_time_format_unresolved", "id": expected["id"]})
+                errors.append({"code": "dialogue_time_format_unresolved", "id": expected["id"]})
             elif not dialogue_time_is_inside_window(actual["time"], expected["time"]):
                 errors.append({"code": "dialogue_time_outside_locked_window", "id": expected["id"],
                                "actual": actual["time"], "allowed": expected["time"]})
@@ -229,35 +293,20 @@ def check(manifest):
                 errors.append({"code": "dialogue_not_once", "id": expected["id"]})
             if (actual.get("time") is not None
                     and crosses_shot_cut(actual["time"], data["shots"])
-                    and not declares_crosscut_voice_bridge(text, expected["speaker"], expected["text"])):
+                    and not declares_crosscut_voice_bridge(text, expected, actual,
+                        sum(e["speaker"] == expected["speaker"] for e in data["dialogue"]) > 1)):
                 review.append({"code": "dialogue_cross_cut_bridge_unverified", "id": expected["id"]})
 
-        actual_shots = shots_of(sections.get("动作与对白时间轴", ""))
+        timeline = sections.get("动作与对白时间轴", "")
+        errors.extend(timeline_errors(timeline, data["duration_s"]))
+        actual_shots = shots_of(timeline)
         expected_shots = [{"id": re.sub(r"^(?:shot[-_ ]?|S|镜)(?=\d+$)", "", str(shot["id"]), flags=re.I),
                            "time": shot["time"]} for shot in data["shots"]]
         if actual_shots != expected_shots:
             errors.append({"code": "shot_identity_order_or_time_changed"})
-        previous = 0
-        shot_ids = []
-        for shot in data["shots"]:
-            start, end = shot["time"]
-            if start != previous or end <= start:
-                errors.append({"code": "shot_gap_overlap_or_duration", "id": shot["id"]})
-            previous = end
-            shot_ids.append(shot["id"])
-        if previous != data["duration_s"] or len(shot_ids) != len(set(shot_ids)):
-            errors.append({"code": "shot_coverage_or_duplicate_id"})
-
-        import sys
-        validators = str(ROOT / "validators")
-        if validators not in sys.path:
-            sys.path.insert(0, validators)
-        from fov_validator import ANGLE, APPROVED_FOV, compare_fov_files
-        for title in ("光学与景别", "摄影机", "镜头组织"):
-            for match in ANGLE.finditer(sections.get(title, "")):
-                value = float(match[1] or match[2])
-                if value not in APPROVED_FOV:
-                    errors.append({"code": "unapproved_numeric_fov", "section": title, "value": value})
+        for title, body in parts:
+            for value in unapproved_angles(body):
+                errors.append({"code": "unapproved_numeric_fov", "section": title, "value": value})
         comparison = data.get("fov_comparison")
         if comparison is not None:
             def bound(name):
@@ -279,9 +328,6 @@ def check(manifest):
         for tag in unbound_tags(data["assets"], text):
             errors.append({"code": "asset_not_bound", "reference": tag})
         check_assets(data, base, sections.get("参考素材", ""), errors, review, bindings)
-        for side in ("in", "out"):
-            if not data["continuity"].get(side):
-                errors.append({"code": "missing_continuity", "side": side})
         for seam in data["continuity"].get("seams", []):
             if seam["status"] != "CONFIRMED":
                 review.append({"code": "direct_seam_open", "seam": seam["id"]})
@@ -297,11 +343,20 @@ def check(manifest):
             if missing not in reported:
                 review.append({"code": "external_gate_not_reported", "gate": missing, "status": "OPEN"})
         if data.get("subtitle_policy") == "NONE":
-            if not subtitle_policy_is_explicit(sections.get("输出设置", "")):
+            prose = "\n".join(line for line in text.splitlines() if not NATURAL.search(line))
+            if not subtitle_policy_is_explicit(sections.get("输出设置", "")) or not subtitle_policy_is_explicit(prose):
                 errors.append({"code": "subtitle_policy_missing"})
-            for video in data.get("reference_videos", []):
-                if video.get("burned_subtitles") != "ABSENT_VERIFIED":
-                    review.append({"code": "reference_video_subtitle_precheck_open"})
+            videos = data.get("reference_videos", [])
+            for asset in data["assets"]:
+                if asset.get("kind") != "video":
+                    continue
+                rows = [v for v in videos if v.get("id") == asset["id"]]
+                if (len(rows) != 1 or rows[0].get("burned_subtitles") != "ABSENT_VERIFIED"
+                        or (asset.get("sha256") and rows[0].get("sha256") != asset["sha256"])):
+                    review.append({"code": "reference_video_subtitle_precheck_open", "id": asset["id"]})
+            if any(v.get("burned_subtitles") != "ABSENT_VERIFIED" for v in videos) and not any(
+                    r["code"] == "reference_video_subtitle_precheck_open" for r in review):
+                review.append({"code": "reference_video_subtitle_precheck_open"})
         review.append({"code": "independent_g7_required", "scope": "剧情、导演/摄影、人物行动与对手反馈、空间、首末态、直接接缝、素材语义、语气及声音"})
         result["deterministic_pass"] = not errors
         result["decision"] = "FAIL" if errors else "REVIEW_REQUIRED"
@@ -363,8 +418,9 @@ def check_assets(data, base, text, errors, review, bindings):
             for hit in hits:
                 prefix = text[text.rfind("\n", 0, hit.start()) + 1:hit.start()].strip()
                 owner = re.fullmatch(r"(.+?)(音色|声音|音频|视频|场景|道具)(?:参考)?[：:]", prefix)
-                if owner and ((item.get("kind") == "audio" and owner[2] == "视频")
-                              or (item.get("kind") == "video" and owner[2] in ("音色", "声音", "音频"))):
+                kinds = {"音色": "audio", "声音": "audio", "音频": "audio",
+                         "视频": "video", "场景": "scene", "道具": "prop"}
+                if owner and item.get("kind") in kinds.values() and kinds[owner[2]] != item["kind"]:
                     errors.append({"code": "asset_kind_changed", "id": item["id"]})
                 if owner and item.get("owner") and owner[1] != item["owner"]:
                     errors.append({"code": "asset_wrong_binding", "id": item["id"]})
@@ -390,7 +446,7 @@ def check_assets(data, base, text, errors, review, bindings):
             errors.append({"code": "asset_index_duplicate_id"})
         for item in assets:
             approved = by_id.get(item["id"], {})
-            if (any(approved.get(key) != item.get(key) for key in ("owner", "reference", "upload_slot"))
+            if (any(approved.get(key) != item.get(key) for key in ("owner", "reference", "upload_slot", "mapping_status"))
                     or approved.get("kind", "character") != item.get("kind", "character")):
                 errors.append({"code": "asset_index_binding_mismatch", "id": item["id"]})
 
@@ -606,7 +662,7 @@ def main():
         else:
             value = dispatch(args)
         print(json.dumps(value, ensure_ascii=False))
-        return 1 if value.get("state") == "FAILED" else 0
+        return 1 if value.get("state") in ("FAILED", "EPISODE_EXPORT_FAILED") else 0
     except (OSError, ValueError, KeyError, TypeError, IndexError, sqlite3.Error) as error:
         print(json.dumps({"error": str(error), "production_release": False}, ensure_ascii=False))
         return 1

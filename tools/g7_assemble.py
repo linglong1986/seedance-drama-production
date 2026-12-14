@@ -143,6 +143,8 @@ def assemble_revision(args):
             current.append(dict(clip_id=clip, revision=args.revision, candidate_sha256=sha,
                                 issue_ids=[item["issue_id"] for item in findings.get(clip, [])]))
             old = check_revision(base, row, path, candidate, current[-1], args, stage, include)
+            if scope == "SCOPED_G7" and not current[-1]["review_context_required"]:
+                raise ValueError("scoped review requires a DIRECT manifest: " + clip)
             diff = stage / f"{clip}.diff"
             diff.write_text("\n".join(difflib.unified_diff(old.splitlines(), candidate.splitlines(),
                             fromfile=f"{clip}/{row['revision']}", tofile=f"{clip}/{args.revision}", lineterm="")), encoding="utf-8")

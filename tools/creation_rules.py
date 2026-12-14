@@ -53,7 +53,7 @@ def select_rules(data, rules, ruleset_sha256):
         groups["speech"] = SPEECH
     # Bound media lists can also arrive as source files in older projects.
     known_text = {"locked_script", "episode_beats", "location_map", "acting_plan", "director_design", "voice_profiles"}
-    if (not data["assets"] and not data.get("asset_index")
+    if (not data["assets"] and not data.get("asset_index") and not data.get("reference_videos")
             and all(item.get("kind") in known_text for item in data.get("source_files", []))):
         groups["media"] = MEDIA
 

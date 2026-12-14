@@ -47,11 +47,11 @@ python tools/direct_pipeline.py run registry.sqlite --clip E46-01 --revision E46
 python tools/direct_pipeline.py run registry.sqlite --clip E46-03 --revision E46-R1
 ```
 
-`--episode-complete` 表示本集可用任务已登记齐全。实际只有一个可用 Clip 时也使用该参数。已登记任务可通过相同 manifest 再次登记以补记范围。新增 Clip 后重新确认范围。同一轮每个 Clip 只交一份基线。需要保留多个成功 revision 时，使用另一登记库或修订流程，避免任意挑选底稿。程序等待范围内任务结束和可用候选输入齐备，再将集级 ZIP、清单及耗时报告输出到 `runs/episodes/E46/`。
+`--episode-complete` 表示本集可用任务已登记齐全。实际只有一个可用 Clip 时也使用该参数。已登记任务可通过相同 manifest 再次登记以补记范围。新增 Clip 后重新确认范围。同一轮每个 Clip 只交一份基线。需要保留多个成功 revision 时，使用另一登记库或修订流程，避免任意挑选底稿。程序等待范围内任务结束和可用候选输入齐备，再将集级 ZIP、清单及耗时报告输出到 `runs/episodes/E46/<冻结输入摘要>/`。以命令返回的 `path` 和 `sha256` 为准。同一版本再次导出先核验已有文件，输入变化时保留原版。
 
 单 Clip 运行目录保存冻结执行词、核验及手动输入等运行证据。每集最终 ZIP 统一使用集标识命名。用户已授权连续多集时，导出一集后继续下一集，直至范围末集完成。
 
-已有同版 DIRECT 冻结输出时，可直接导出，跳过模型创作。
+已有同版 DIRECT 冻结输出时，可直接导出，跳过模型创作。若某段已冻结而集级检查失败，运行结果为 `EPISODE_EXPORT_FAILED`，登记库中的该段保留 `G7_PENDING`。恢复同版依据后可重试导出。镜头清单、来源或规则范围确实改变时，另建修订版本。
 
 ```sh
 python tools/direct_pipeline.py export-episode registry.sqlite --episode E46
@@ -68,6 +68,10 @@ python tools/g7_review_pack.py package-spec.json
 ```
 
 清单字段包括 `episode_id`、`clip_ids`、`episode_complete: true`、`writing_block`、`output_zip`、`text_only` 和 `files`。`clip_ids` 列出本集实际可用的冻结 Clip。`output_zip` 文件名为 `E##_G7_轻量独立审查包.zip`。调用前收齐本集范围内资料。
+
+每个声明的 Clip 仅包含一份正式候选，独立清单使用 `候选/<Clip>/<revision>/正式执行词.txt`。定向复审必须包含同版 DIRECT 上下文与问题索引。导出前会核验候选范围、规则、证据目录与实际媒体。将每次不同的独立交付写入新目录。
+
+首审、全审及定向复审报告在顶层填写收到的完整 ZIP 文件的 `zip_sha256`。包外校验单的 `zip.sha256` 可供对照。每条正式问题只填写在 `reviews[].response.findings`。
 
 每条文件记录提供可读 `source`、唯一相对 `archive_path`、用途 `purpose`、布尔值 `required` 和可选的 `kind`。`files` 中必须包含根目录 `g7_input_manual.txt`。正式执行词、锁稿、导演和表演依据、必要素材映射、历史问题与裁决、跨段接缝、版本绑定均按本次必要范围列入。图片按实际核验需要显式列出。纯文字包通过 `text_only: true` 明确声明实际图片绑定未验证。
 

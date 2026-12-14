@@ -2,6 +2,12 @@
 
 用于用户提交外审结果并授权修订的任务。按集依次完成意见验收、最小修订和复审包交付。G7 审核端保持独立只读，修订由创作端执行。
 
+## 本轮报告绑定
+
+正式报告的顶层 `zip_sha256` 是审查时收到的整个 ZIP 文件的 SHA256，用 64 位小写十六进制填写。核对包外 `SHA256SUMS_EXTERNAL.json` 的 `zip.sha256`。不要使用单个 Clip 的哈希，也不要重新压缩后计算。全审和定向复审均只从 `reviews[].response.findings` 读取正式问题。相同问题不能同时标 PASS 与 ERROR。
+
+原报告缺少整包绑定或使用旧版 schema 时，保留原始文件。需要修订时可把可定位的问题单独整理为只含 `findings` 的非正式清单，按 `INFORMAL_FINDINGS` 处理。要获得正式结论，按当前合同重新导出并交独立审查者核验。
+
 ## 指定底稿与回片归属
 
 用户指定文件优先作为修改底稿。整集 Markdown 按 Clip 标题提取唯一的完整执行块，记录文件路径、revision、整文件 SHA256、片段位置及所取文本的哈希口径。逐镜差异直接对照该块，单独输出新 revision。同名 Clip 可能同时存在 R1、R2、R3，目录日期和版本号大小均不能证明用户指定了哪份。外审意见来自其他版本时，保留原报告绑定，逐条核实问题在指定稿中是否仍存在。已有修复沿用，避免从旧稿带回已纠正的指令。
@@ -50,14 +56,14 @@ python tools/g7_revision.py assemble 原包.zip 报告.json 执行词 逐条问�
 
 定向报告须有同版 `review_context.json`。每条 FAIL 在 findings 中保留同编号的 ERROR 问题。原编号不符合正式问题格式时，在对应 issue_checks 项内用 `finding_id` 指向正式编号。门禁 FAIL 须有 G7-12 的 ERROR 问题。无同版目录的旧报告可作为非正式意见另行登记，不能据此认定复审通过。
 
-旧稿不含该栏时需按来源单独核对。工具核验原 ZIP、报告和逐条处置，自动生成输入、逐 Clip 差异、范围与版本索引。使用 `--index` 时核对 ZIP、报告、索引内容哈希及索引格式版本；匹配即可复用已核验的成员清单。原包按原字节嵌入一次以供追溯。SCOPED_G7 只提交问题所在 Clip 及实际影响的其他 Clip；附加接缝涉及其他 Clip 时用 `--impact-clip E58-02` 并提供其稿件。其余 Clip 在索引中携带版本、哈希及原包内的路径。FULL_G7 要求全套候选。等级有歧义时显式传入已批准的 `--scope`，报告要求 FULL_G7 时保持完整范围。机械核验与缺少实证的门禁分别记录。
+旧稿不含该栏时需按来源单独核对。工具核验原 ZIP、报告和逐条处置，自动生成输入、逐 Clip 差异、范围与版本索引。使用 `--index` 时核对 ZIP、报告、索引内容哈希及索引格式版本；仍从原报告和原包重新核定复审范围。原包按原字节嵌入一次以供追溯。SCOPED_G7 只提交问题所在 Clip 及实际影响的其他 Clip；附加接缝涉及其他 Clip 时用 `--impact-clip E58-02` 并提供其稿件。其余 Clip 在索引中携带版本、哈希及原包内的路径。FULL_G7 要求全套候选。等级有歧义时显式传入已批准的 `--scope`，报告要求 FULL_G7 时保持完整范围。机械核验与缺少实证的门禁分别记录。
 
 按 `00_审查入口.md` 指向的 schema 回填。定向复审逐条记录 issue_id 的独立结论、证据、实际受影响的检查和外部门禁，待修事项进入 findings。收到下一轮外审结果后可将上轮输出 ZIP 直接交给 `prepare`。
 
-已有完整根 manual 和修订目录时，也可保留清单工作流。DIRECT 修订或定向复审须将已建索引的原始 ZIP 放入修订目录，例如 `原始材料/上轮冻结包.zip`。工具按同一基线复查修订稿，并在清单旁生成同名 `.inputs` 目录。导出前保留该目录与清单，勿更改已核文件。
+已有完整根 manual 和修订目录时，也可保留清单工作流。使用 `spec` 时须将已建索引的原始 ZIP 放入修订目录，例如 `原始材料/上轮冻结包.zip`。工具按同一基线复查修订稿，并在清单旁生成同名 `.inputs` 目录。导出前保留该目录与清单，勿更改已核文件。
 
 ```sh
-python tools/g7_revision.py spec 修订目录 work/意见索引.json R2 work/package-spec.json
+python tools/g7_revision.py spec 修订目录 work/意见索引.json R2 work/package-spec.json --response 报告.json
 python tools/g7_review_pack.py work/package-spec.json
 ```
 
@@ -66,6 +72,8 @@ python tools/g7_review_pack.py work/package-spec.json
 在标准十五栏稿中，`differences` 还对照已有的固定音色定义。`performance_changes` 分列台词前的声源及语气提示 `delivery`、动作与镜头行 `timeline_context`、表演任务 `acting_tasks` 与声音栏 `sound` 的文字差异。动作行与旧格式混排行可能包含其他信息，结合逐行 diff 和原稿核读。这些差异不自动判错，也不授予变更权限。`assemble` 在有变化时另存 `修订资料/表演变化/<Clip>.performance.json`。有新回片才可复验实际效果。
 
 `issues` 按 Clip 汇总索引中的原始意见，保留编号、原文、最低修复目标和命中行。默认一次输出所有意见，`--clip` 用于定位当前 Clip。
+
+`--response` 指向建索引时使用的原报告。修订目录已含相同哈希的报告时可省略。若提示索引失效，按原包与原报告重新执行 `prepare`。
 
 `spec` 面向已经整理好的集级交付目录，按盘点出的 Clip、revision 和根目录 `g7_input_manual.txt` 构建导出器清单。复审输入须位于根目录，候选正式执行词归入 `执行词/<Clip>/<Clip>.txt`。路径、用途、必要性由工具从目录归属生成。SPEC 文件与 ZIP 写到交付目录之外。工具拒绝目录外文件、暂存目录、图片视频音频、重复候选、缺少候选及手动输入未收录的候选文本。发现这些情况时采用 `direct_pipeline` 原生集级导出入口，或针对批准素材编制明确的受限 SPEC。根 manual、原始意见、逐条裁决、revision 哈希和 G7 状态需由修订流程先行完成，工具不代替专业判断。
 

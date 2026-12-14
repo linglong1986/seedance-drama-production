@@ -39,6 +39,8 @@ def read_bound(base, item):
     if direct.digest(path) != item["sha256"]:
         raise ValueError("bound_source_or_rule_changed " + str(path))
     content = path.read_text(encoding="utf-8-sig")
+    if not content.strip():
+        raise ValueError("empty_bound_source:" + str(path))
     if "line_range" in item:
         first, last = item["line_range"]
         if type(first) is not int or type(last) is not int or not 1 <= first <= last <= len(content.splitlines()):
@@ -182,12 +184,16 @@ def load_external_evidence(base, entries):
         path = direct.resolve(base, item["path"])
         if not path.is_file() or direct.digest(path) != item["sha256"]:
             raise ValueError("external_evidence_hash_mismatch:" + item["id"])
+        from g7_media import verify_media
+        verify_media(path, item["kind"])
         row = {"id": item["id"], "kind": item["kind"], "path": str(path), "sha256": item["sha256"]}
         line_range = item.get("line_range")
         if item["kind"] in {"asset_mapping", "generation_entry_capture", "subtitle_review", "sound_review",
                              "image_binding_review", "clip_review", "lip_sync_review",
                              "frame_sync_review", "edit_review", "voice_binding_review"}:
             content = path.read_text(encoding="utf-8-sig")
+            if not content.strip():
+                raise ValueError("empty_external_evidence:" + item["id"])
             line_count = len(content.splitlines())
             row["line_count"] = line_count
             row["content"] = content
@@ -521,11 +527,21 @@ def export_episode_review_package(args, directory, final_path, packet, candidate
     episode_directory.mkdir(parents=True, exist_ok=True)
     with closing(direct.sqlite3.connect(episode_directory / ".g7-episode.lock", timeout=120)) as lock:
         lock.execute("BEGIN IMMEDIATE")
-        return _write_episode(episode_id, bundles, task_rows, episode_directory)
+        # Keep every returned path immutable, including runs in sibling registries.
+        snapshot = {
+            "clips": [[b["clip_id"], b["revision"], b["source_hash"],
+                       [b["frozen_hashes"][name] for name in FROZEN_FILES]] for b in bundles],
+            "excluded": [[r["clip"], r["revision"], r["result"]] for r in task_rows if r["state"] == "FAILED"],
+            "schemas": [direct.digest(Path(__file__).resolve().parents[1] / "schemas" / filename) for filename in
+                        ("g7_response.schema.json", "g7_episode_response.schema.json")],
+        }
+        version_directory = episode_directory / ruleset_digest(snapshot)
+        return _write_episode(episode_id, bundles, task_rows, version_directory)
 
 
 def _write_episode(episode_id, bundles, task_rows, episode_directory):
     import g7_review_pack
+    episode_directory.mkdir(parents=True, exist_ok=True)
     manual_input = episode_directory / "g7_input_manual.txt"
     manual_sections = [
         f"# {episode_id} 集 G7 外审输入",
@@ -534,10 +550,12 @@ def _write_episode(episode_id, bundles, task_rows, episode_directory):
         "整集最终输出一个符合 schemas/g7_episode_response.schema.json 的 JSON 对象。"
         "总裁决依次取 FAIL、REVIEW_REQUIRED、PASS 中本集出现的最高优先级。issue_id 在集内唯一。"
         "各 Clip 输入中的单项响应要求适用于 reviews[].response，"
-        "每项同时填写对应 clip_id、revision 和 candidate_sha256。",
+        "每项同时填写对应 clip_id、revision 和 candidate_sha256。正式报告顶层 zip_sha256 绑定收到的整个 ZIP。",
         "",
     ]
     rhythm = episode_report(bundles, excluded=any(row["state"] == "FAILED" for row in task_rows))
+    if rhythm.get("voice_conflicts"):
+        raise ValueError("inconsistent_episode_voice:" + json.dumps(rhythm["voice_conflicts"], ensure_ascii=False))
     if rhythm["status"] == "LOCATED":
         # Align the reading order of the manual and index with the verified plan.
         by_id = {item["clip_id"]: item for item in bundles}
@@ -771,6 +789,7 @@ def run_direct(args):
         directory.mkdir(parents=True, exist_ok=False)
         created = True
         (directory / "manifest.json").write_bytes(manifest.read_bytes())
+        direct.validate_manifest(data)
         plan = read_plan(manifest, data)
         if conflict := conflicting_plan(plan, data["clip_id"]):
             raise ValueError(conflict)
@@ -878,6 +897,10 @@ def run_direct(args):
         return summary
     except (Exception, KeyboardInterrupt) as error:
         summary["error"] = str(error)
+        if frozen:
+            # The Clip is valid and frozen. Keep it G7_PENDING so export-episode can retry.
+            summary["state"] = "EPISODE_EXPORT_FAILED"
+            return summary
         summary["state"] = "FAILED"
         with closing(direct.connect(args.registry)) as db:
             db.execute("UPDATE direct_tasks SET state='FAILED' WHERE clip=? AND revision=?", (args.clip, args.revision))

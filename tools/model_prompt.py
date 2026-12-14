@@ -9,7 +9,7 @@ from pathlib import Path
 from direct_dialogue import HEADINGS, NATURAL, QUOTE, TIME_WINDOW, VOICE_LINE, sections_of, voice_contract, voice_lines, voice_metadata_fields
 from clip_framing import SHOT_ROW, edge_sizes
 from direct_performance import trigger_review
-from direct_pipeline import unbound_tags, check, digest, load, resolve, subtitle_policy_is_explicit, write
+from direct_pipeline import unapproved_angles, unbound_tags, check, digest, load, resolve, subtitle_policy_is_explicit, write
 
 GUIDE = Path(__file__).resolve().parents[1] / "seedance-prompt-compiler/references/model-prompt.md"
 # Output settings, not narrative cues like “画右”, “脚步声” or “过两秒”.
@@ -187,9 +187,16 @@ def inspect_pair(data, original, model):
     # Keep the complete, ordered mapping. A short tag is not a prefix match for a longer tag.
     if data["assets"]:
         mapping = rows(parts["参考素材"])
-        if lines[:len(mapping)] != mapping:
+        extra_binding = re.compile(r"(?:人物|音色|声音|音频|视频|场景|道具)(?:参考)?[：:]\s*(?:@|<<<)|@.+?\s+对应.+?当场造型")
+        if lines[:len(mapping)] != mapping or any(extra_binding.search(line) for line in lines[len(mapping):]):
             errors.append("model_asset_mapping_changed")
     prose = "\n".join(r for r in lines if not NATURAL.search(r))
+    extra_speech = re.compile(r'(?:台词|心声|旁白|说道?|问道?|答道?|喊道?|对白)\s*[：:]\s*\S')
+    for line in prose.splitlines():
+        if VOICE_LINE.match(line):
+            continue
+        if extra_speech.search(line) or (TIME_WINDOW.search(line) and re.search(r'[：:]\s*[「『“"{｛]', line)):
+            errors.append("model_unrecognized_speech")
     spoken = {d["text"] for d in data["dialogue"]}
     if any((m[1] or m[2]) in spoken for m in QUOTE.finditer(prose)):
         errors.append("model_repeats_quoted_speech")
@@ -206,6 +213,8 @@ def inspect_pair(data, original, model):
             errors.append("model_subtitle_policy_missing")
         if re.search(r"(?<![不无])(?:显示|生成|加上|添加)(?:对白字幕|字幕|额外叠字|人名条)", prose):
             warnings.append("check_subtitle_conflict")
+    if unapproved_angles(prose):
+        errors.append("model_unapproved_numeric_fov")
     if PARAM.search(prose):
         warnings.append("check_generation_parameters_in_text")
     han = len(re.findall(r"[\u3400-\u9fff]", model))

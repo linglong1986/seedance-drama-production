@@ -17,6 +17,7 @@ from direct_dialogue import HEADINGS, sections_of, shots_of, dialogue_records
 from fov_validator import classify_shot, compare_fov_files
 from g7_assemble import assemble_revision
 import test_external_g7_only as fixtures
+import episode_fixture
 
 
 class OptimizedEpisodeTests(unittest.TestCase):
@@ -42,18 +43,24 @@ class OptimizedEpisodeTests(unittest.TestCase):
     def test_scoped_round_trip_and_full_promotion(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            original, *_ = fixtures.ExternalG7OnlyTests().prepare_episode(root, ["E99-01", "E99-02"])
+            tasks, text = episode_fixture.register(root)
+            with episode_fixture.author(text):
+                for task in tasks:
+                    result = runtime.run_direct(task)
+            self.assertEqual(result["state"], "AWAITING_EXTERNAL_G7", result)
+            original = tasks[0]
+            frozen = (root / "E99-02-E99-R1.txt").read_bytes()
             cmd = [sys.executable, str(ROOT / "tools/direct_pipeline.py"), "export-episode",
                    str(original.registry), "--episode", "E99"]
             base = Path(json.loads(subprocess.check_output(cmd))["path"])
             report, decisions = root / "report.json", root / "decisions.json"
             finding = dict(issue_id="I1", clip_id="E99-01", revision="E99-R1", review_level="SCOPED_G7",
-                           candidate_excerpt="frozen", allowed_scope="镜01", regression_checks=["接缝"])
+                           candidate_excerpt="室内底噪", allowed_scope="镜01", regression_checks=["接缝"])
             report.write_text(json.dumps({"findings": [finding]}))
             decisions.write_text(json.dumps([dict(issue_id="I1", clip_id="E99-01", status="OPEN", disposition="待外审")]))
             candidates = root / "edits"
             candidates.mkdir()
-            (candidates / "E99-01.txt").write_text("new candidate")
+            (candidates / "E99-01.txt").write_bytes(frozen)
             args = SimpleNamespace(package=base, response=report, candidates=candidates, dispositions=decisions,
                       revision="R2", scope=None, impact_clip=[], evidence=[], output_dir=root / "R2")
             scoped = Path(assemble_revision(args)["zip"])
@@ -66,7 +73,7 @@ class OptimizedEpisodeTests(unittest.TestCase):
             args.package = scoped
             args.output_dir = root / "R3"
             args.revision = "R3"
-            finding.update(revision="R2", candidate_excerpt="new candidate", review_level="FULL_G7")
+            finding.update(revision="R2", candidate_excerpt="室内底噪", review_level="FULL_G7")
             report.write_text(json.dumps({"findings": [finding]}))
             with self.assertRaisesRegex(ValueError, "missing candidates"):
                 assemble_revision(args)
@@ -74,7 +81,7 @@ class OptimizedEpisodeTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "requires FULL"):
                 assemble_revision(args)
             args.scope = None
-            (candidates / "E99-02.txt").write_text("E99-02 frozen")
+            (candidates / "E99-02.txt").write_bytes(frozen)
             with zipfile.ZipFile(assemble_revision(args)["zip"]) as archive:
                 self.assertEqual(len(revision.inspect_archive(archive)[1]), 2)
                 self.assertEqual(archive.read("修订资料/差异/E99-02.diff"), b"")
@@ -101,6 +108,18 @@ class OptimizedEpisodeTests(unittest.TestCase):
                         revised.replace("终于", "就"), revised.replace(rows[2], rows[1]),
                         revised.replace(rows[0], rows[0].replace("周婆婆", "小林"))):
             self.assertTrue(revision.compare(locked, changed)["differences"])
+
+    def test_nested_quotes_and_symmetric_split(self):
+        header = "【动作与对白时间轴】\n"
+        row = "1–2秒 甲台词（画内）："
+        single = header + row + "「你说“再见”了吗？」"
+        split = header + row + "「你说“再见”」\n" + row + "「了吗？」"
+        for parse in (revision.timeline, dialogue_records):
+            self.assertEqual(parse(single)[0]["text"], "你说“再见”了吗？")
+        self.assertFalse(revision.compare(single, split)["differences"])
+        self.assertFalse(revision.compare(split, single)["differences"])
+        with self.assertRaisesRegex(ValueError, "missing dialogue time"):
+            revision.timeline(single.replace("1–2秒 ", "1–2秒 甲开口。\n"))
 
     def test_numeric_fov_spelling_and_scope(self):
         field = dict(status="CONFIRMED", value=47)

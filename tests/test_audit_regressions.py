@@ -111,6 +111,48 @@ class ActingContractTests(unittest.TestCase):
         self.assertIn("asset_wrong_binding", self.errors(valid.replace("摄影师音色参考", "母亲音色参考")))
         self.assertIn("asset_kind_changed", self.errors(valid.replace("音色参考", "视频参考")))
 
+        self.assertIn("asset_kind_changed", self.errors(valid.replace("音色参考", "道具参考")))
+        for extra in ("母亲音色参考：@audio1", "摄影师人物参考：@image1"):
+            model = "\n".join([*lines, extra, self.model])
+            self.assertIn("model_asset_mapping_changed", model_prompt.inspect_pair(self.data, valid, model)["errors"])
+        direct.write(index, [dict(self.data["assets"][0], mapping_status="OPEN"), self.data["assets"][1]])
+        self.data["asset_index"]["sha256"] = direct.digest(index)
+        self.assertIn("asset_index_binding_mismatch", self.errors(valid))
+
+    def test_video_precheck_is_bound_to_the_actual_asset(self):
+        self.data["assets"] = [dict(id="v", kind="video", owner="女儿", reference="@video1",
+                                     upload_slot=1, mapping_status="CONFIRMED")]
+        text = self.source.replace("纯文字生成。", "女儿视频参考：@video1")
+        for row, expected in ((None, True), ("other", True), ("v", False)):
+            self.data["reference_videos"] = [dict(id=row, burned_subtitles="ABSENT_VERIFIED")] if row else []
+            issues = {i["code"] for i in self.check(text)["review_required"]}
+            self.assertEqual("reference_video_subtitle_precheck_open" in issues, expected)
+
+    def test_repeat_bridges_are_per_event(self):
+        self.data.pop("performance_triggers", None)
+        self.data["dialogue"][0]["time"] = [3, 4.5]
+        self.data["dialogue"][1]["time"] = [5, 6.5]
+        text = self.source.replace("1–2.5秒", "3–4.5秒").replace("6–7.5秒", "5–6.5秒")
+        second = next(line for line in text.splitlines() if "5–6.5秒 摄影师台词" in line)
+        text = text.replace(second + "\n", "").replace("镜03，5.5–12秒", second + "\n镜03，5.5–12秒")
+        for cue, expected in (("清楚", "D02"), ("音量", "D01")):
+            result = self.check(text.replace("画外，" + cue, "画外，跨切续声，" + cue))
+            self.assertFalse(result["errors"])
+            self.assertEqual([i["id"] for i in result["review_required"]
+                              if i["code"] == "dialogue_cross_cut_bridge_unverified"], [expected])
+
+    def test_nonstandard_speech_and_invalid_timeline(self):
+        for extra in ("8–9秒 母亲说：“好了。”", "8–9秒 女儿台词：「好了。」"):
+            self.assertIn("model_unrecognized_speech", self.inspect(self.model + "\n" + extra)["errors"])
+        self.assertIn("timeline_time_outside_clip", self.errors(self.source.replace("0–4秒 母亲", "0–14秒 母亲")))
+        self.assertIn("timeline_time_outside_clip", self.errors(self.source.replace("1–2.5秒", "-1–2.5秒")))
+        self.assertIn("dialogue_time_format_unresolved", self.errors(self.source.replace("1–2.5秒 摄影师", "摄影师")))
+        self.assertIn("unapproved_numeric_fov", self.errors(self.source + "\n镜01，FOV 84°。"))
+        self.assertIn("model_unapproved_numeric_fov", self.inspect(self.model + "\nFOV 84°")["errors"])
+        self.assertIn("model_asset_not_bound", self.inspect(self.model + "\n参考@图像1")["errors"])
+        self.assertIn("subtitle_policy_missing", self.errors(self.source + "\n添加对白字幕。"))
+        self.assertIn("model_subtitle_policy_missing", self.inspect(self.model + "\n本段生成中文字幕。")["errors"])
+
     def test_negative_sound_lock_and_subtitles(self):
         self.assertIn("locked_fact_text_changed", self.errors(self.source.replace("无快门声", "")))
         self.assertIn("model_text_lock_changed:no_shutter", self.inspect(self.model.replace("无快门声", ""))["errors"])
@@ -204,6 +246,7 @@ class RevisionTests(unittest.TestCase):
             self.args.revision = rev
             self.args.output_dir = self.root / rev
             package = self.assemble()
+            self.full["zip_sha256"] = direct.digest(package)
             report = self.full["reviews"][0]
             report["revision"] = rev
             direct.write(self.args.response, self.full)
@@ -218,6 +261,26 @@ class RevisionTests(unittest.TestCase):
             self.finding["revision"] = rev
             direct.write(self.args.response, {"findings": [self.finding]})
 
+    def test_spec_rejects_changed_scope_even_with_recomputed_checksum(self):
+        self.finding["review_level"] = "FULL_G7"
+        direct.write(self.args.response, {"findings": [self.finding]})
+        index = g7_revision.prepare(self.args.package, self.args.response)
+        index["findings"][0]["finding"]["review_level"] = "SCOPED_G7"
+        tree = self.root / "delivery"
+        (tree / "执行词").mkdir(parents=True)
+        (tree / "执行词/E01-01.txt").write_text(self.source, encoding="utf-8")
+        (tree / "g7_input_manual.txt").write_text(self.source, encoding="utf-8")
+        (tree / "parent.zip").write_bytes(self.args.package.read_bytes())
+        for error in ("stale review index", "original report"):
+            with self.assertRaisesRegex(ValueError, error):
+                g7_revision.revision_spec(tree, index, "R2", self.root / "new.json", response=self.args.response)
+            index["index_sha256"] = g7_revision.index_digest(index)
+
+        saved = self.root / "index.json"
+        direct.write(saved, index)
+        with self.assertRaisesRegex(ValueError, "conflicts with frozen report"):
+            g7_revision.prepare(self.args.package, self.args.response, saved)
+
     def test_manual_spec_rechecks_baseline_and_freezes_generated_inputs(self):
         root = self.root / "delivery"
         candidate = root / "执行词/E01-01.txt"
@@ -229,7 +292,7 @@ class RevisionTests(unittest.TestCase):
         def build(text):
             candidate.write_text(text, encoding="utf-8")
             manual.write_text(text, encoding="utf-8")
-            return g7_revision.revision_spec(root, index, "R2", dest)
+            return g7_revision.revision_spec(root, index, "R2", dest, response=self.args.response)
 
         with self.assertRaisesRegex(ValueError, "indexed baseline ZIP"):
             build(self.source)
@@ -242,7 +305,7 @@ class RevisionTests(unittest.TestCase):
         response = dict(issue_checks=[dict(issue_id="G7-I-1", decision="OPEN", rationale="待回片",
                                           evidence_refs=["CANDIDATE-FINAL#L1"])],
                         external_gates=[], findings=[])
-        direct.write(self.args.response, dict(review_scope="SCOPED_G7", reviews=[dict(
+        direct.write(self.args.response, dict(zip_sha256=direct.digest(package), review_scope="SCOPED_G7", reviews=[dict(
             clip_id="E01-01", revision="R2", candidate_sha256=direct.digest(candidate), response=response)]))
         self.assertEqual(g7_revision.prepare(package, self.args.response)["report_validation"],
                          "SCOPED_SCHEMA_AND_BINDINGS")
@@ -259,12 +322,16 @@ class RevisionTests(unittest.TestCase):
         gate = deepcopy(self.full["reviews"][0]["response"]["external_gates"][1])
         gate.update(status="PASS", evidence_refs=["ENTRY#L1"])
         response = dict(issue_checks=[check], external_gates=[gate], findings=[])
-        report = dict(review_scope="SCOPED_G7", reviews=[dict(clip_id="E01-01", revision="R2",
+        report = dict(zip_sha256=direct.digest(package), review_scope="SCOPED_G7", reviews=[dict(clip_id="E01-01", revision="R2",
                       candidate_sha256=direct.digest(self.path), response=response)])
         def prepare():
             direct.write(self.args.response, report)
             return g7_revision.prepare(package, self.args.response)["report_validation"]
         self.assertEqual(prepare(), "SCOPED_SCHEMA_AND_BINDINGS")
+        report["findings"] = [dict(self.finding, revision="R2", review_level="FULL_G7")]
+        with self.assertRaisesRegex(ValueError, "invalid G7 response"):
+            prepare()
+        del report["findings"]
         for ref, code in (("NONEXISTENT-ID#L1", "unresolved"), ("ENTRY#L2", "out_of_range"),
                           ("CANDIDATE-FINAL#L1", "without_required_evidence")):
             gate["evidence_refs"] = [ref]
@@ -287,6 +354,9 @@ class RevisionTests(unittest.TestCase):
         self.assertEqual(prepare(), "SCOPED_SCHEMA_AND_BINDINGS")
         groups = g7_revision.issue_groups(g7_revision.prepare(package, self.args.response))
         self.assertEqual(groups["E01-01"][0]["issue_id"], "G7-I-1")
+        check["decision"] = "PASS"
+        with self.assertRaisesRegex(ValueError, "pass_conflicts"):
+            prepare()
         response["findings"].clear()
         check.update(decision="PASS", evidence_refs=["UNKNOWN#L1"])
         with self.assertRaisesRegex(ValueError, "unresolved"):

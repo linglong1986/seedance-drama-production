@@ -155,7 +155,8 @@ def _validate(data: dict, production_entry: bool = False) -> dict:
     if structural:
         return {"valid": False, "structural_errors": structural, "semantic_errors": [], "human_review": []}
     semantic = []
-    review = ["Independent director semantic review is required before production release."]
+    handoff_review = ["Independent director semantic review is required before production release."]
+    review = []
     tables = {
         "source_refs": (data["source_refs"], "id"), "characters": (data["characters"], "character_id"),
         "assets": (data["assets"], "asset_id"), "shots": (data["shots"], "shot_id"),
@@ -183,7 +184,9 @@ def _validate(data: dict, production_entry: bool = False) -> dict:
         if classification["status"] == "FAIL":
             semantic.append(f"invalid_fov_design:{shot_id}:{classification['reason']}")
         elif classification["status"] == "REVIEW_REQUIRED":
-            review.append(f"FOV semantic review required:{shot_id}:{classification['mode']}")
+            # Complete designs are handed off for independent review. Missing facts still block compilation.
+            target = handoff_review if classification["reason"] == "independent_g7_semantic_review_required" else review
+            target.append(f"FOV semantic review required:{shot_id}:{classification['mode']}")
     for row in _walk(data):
         if isinstance(row, dict):
             for ref in row.get("source_refs", []) if isinstance(row.get("source_refs"), list) else []:
@@ -418,10 +421,10 @@ def _validate(data: dict, production_entry: bool = False) -> dict:
             semantic.append("production_g6_not_pass")
             if data["acceptance"]["g6"]["status"] == "FAIL":
                 semantic.append("g6_fail_blocks_compile")
-        if len(review) > 1:
+        if review:
             semantic.append("unresolved_semantic_review")
     _dialogue_integrity(data, semantic)
-    return {"valid": not semantic, "structural_errors": [], "semantic_errors": sorted(set(semantic)), "human_review": review,
+    return {"valid": not semantic, "structural_errors": [], "semantic_errors": sorted(set(semantic)), "human_review": handoff_review + review,
             "production_release": False}
 
 def _walk(value):

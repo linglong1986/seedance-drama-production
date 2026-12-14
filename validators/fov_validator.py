@@ -11,6 +11,8 @@ SHOT_LINE = re.compile(r"^[ \t　]*(?:(?:SHOT|鏡頭|镜头)[ \t:：#-]+(shot[-_
 def prompt_shot_blocks(prompt):
     blocks = {}
     current = None
+    # A single optics paragraph can enumerate multiple shots.
+    prompt = re.sub(r"(?<=[。；;，,])\s*(?=(?:镜|S)\d+[，,｜| \t　])", "\n", prompt, flags=re.I)
     for line in prompt.splitlines():
         if line.startswith("【"):
             current = None
@@ -106,9 +108,23 @@ def compare_fov_files(shot_ir_path, compiler_packet_path, design_path=None, prom
         with open(compiler_packet_path,"r",encoding="utf-8-sig") as stream: packet=json.load(stream)
     except (OSError,ValueError,TypeError) as exc:
         return {"status":"OPEN","checks":[{"check":"IR_vs_compiler_packet","status":"OPEN","detail":str(exc)}]}
-    packet_ir=packet.get("normalized_shot_ir")
+    def valid_shots(obj):
+        shots = obj.get("shots") if isinstance(obj, dict) else None
+        if not isinstance(shots, list) or not shots:
+            return False
+        ids = [row.get("shot_id") for row in shots if isinstance(row, dict)]
+        return (len(ids) == len(shots) and all(isinstance(i, str) and i.strip() for i in ids)
+                and len(set(ids)) == len(ids))
+
+    if not valid_shots(ir):
+        check("IR_vs_compiler_packet", "FAIL", "Missing, empty or ambiguous Shot IR")
+        return result
+    shot_ids = {s["shot_id"] for s in ir["shots"]}
+    packet_ir=packet.get("normalized_shot_ir") if isinstance(packet, dict) else None
     if not isinstance(packet_ir,dict):
         check("IR_vs_compiler_packet","OPEN","Compiler packet has no normalized_shot_ir")
+    elif not valid_shots(packet_ir) or {s["shot_id"] for s in packet_ir["shots"]} != shot_ids:
+        check("IR_vs_compiler_packet", "FAIL", "Compiled shot IDs do not match Shot IR")
     else:
         ir_shots={s.get("shot_id"):s for s in ir.get("shots",[])}
         packet_shots={s.get("shot_id"):s for s in packet_ir.get("shots",[])}
@@ -125,6 +141,8 @@ def compare_fov_files(shot_ir_path, compiler_packet_path, design_path=None, prom
     if design_path:
         try:
             with open(design_path,"r",encoding="utf-8-sig") as stream: design=json.load(stream)
+            if not valid_shots(design):
+                raise ValueError("Missing or ambiguous design shots")
             by_id={row.get("shot_id"):row for row in design.get("shots",[])}
             for shot_id,source_shot in {s.get("shot_id"):s for s in ir.get("shots",[])}.items():
                 row=by_id.get(shot_id)
@@ -174,8 +192,14 @@ def compare_fov_files(shot_ir_path, compiler_packet_path, design_path=None, prom
             refs=continuity.get("shot_fov_refs",[])
             if not refs: check("continuous_shot_segments","OPEN",f"No segment FOV rows in {path}")
             for row in refs:
+                if row.get("shot_id") not in shot_ids:
+                    check("continuous_shot_segments", "FAIL", f"Unknown shot in {path}")
+                    continue
                 segments=row.get("segments",[])
                 values=[segment.get("fov") for segment in segments]
+                if any(value not in APPROVED_FOV for value in values):
+                    check("continuous_shot_segments", "OPEN", f"Missing or invalid segment angles in {path}")
+                    continue
                 changes=[i for i in range(1,len(segments)) if values[i]!=values[i-1]
                          and not segments[i].get("explicit_cut") and not segments[i].get("intentional_camera_movement")]
                 if changes: check("continuous_shot_segments","FAIL",f"{row.get('shot_id')} changes FOV without cut/movement in {path}")
@@ -188,7 +212,11 @@ def compare_fov_files(shot_ir_path, compiler_packet_path, design_path=None, prom
     manifests=[]
     for path in version_manifest_paths:
         try:
-            with open(path,"r",encoding="utf-8-sig") as stream: manifests.append((path,json.load(stream)))
+            with open(path,"r",encoding="utf-8-sig") as stream:
+                manifest = json.load(stream)
+            if not valid_shots(manifest) or not manifest.get("clip_id"):
+                raise ValueError("No versioned shot records")
+            manifests.append((path, manifest))
         except (OSError,ValueError,TypeError) as exc: check("version_manifest","OPEN",f"{path}: {exc}")
     seen={}
     for path,manifest in manifests:
@@ -199,7 +227,12 @@ def compare_fov_files(shot_ir_path, compiler_packet_path, design_path=None, prom
             if key in seen and seen[key][0]!=val:
                 check("same_clip_versions","FAIL",f"{key} FOV changed between {seen[key][1]} and {path}")
             else: seen[key]=(val,path)
-    if len(manifests)<2: check("same_clip_versions","OPEN","Need actual manifests for at least two revisions")
+    revisions = {}
+    for _, manifest in manifests:
+        if manifest.get("revision"):
+            revisions.setdefault(manifest["clip_id"], set()).add(manifest["revision"])
+    if not any(len(rows) >= 2 for rows in revisions.values()):
+        check("same_clip_versions","OPEN","Need two revisions of the same Clip")
     owners={}
     for path,manifest in manifests:
         for row in manifest.get("shots",[]):

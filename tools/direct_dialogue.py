@@ -5,7 +5,10 @@ from pathlib import Path
 HEADINGS = ["场景内容", "参考素材", "空间布局", "首帧与站位", "镜头组织", "光学与景别", "摄影机",
             "动作与对白时间轴", "角色表演任务", "物理", "光线", "声音", "成像基调", "输出设置", "正向锁定"]
 
-QUOTE = re.compile(r'[“「『"]([^”」』"]+)[”」』"]|[｛{]([^{}｛｝]+)[}｝]')
+# Match the closer belonging to the outer quote. Groups 1 and 2 are used
+# throughout the readers for natural speech and legacy brace records respectively.
+QUOTE = re.compile(r'[“「『"]((?<=“)[^”]+(?=”)|(?<=「)[^」]+(?=」)|(?<=『)[^』]+(?=』)|(?<=")[^"]+(?="))[”」』"]'
+                   r'|[｛{]([^{}｛｝]+)[}｝]')
 
 CANONICAL = re.compile(r'^对白 (?P<dialogue_id>\S+) 发声人 (?P<speaker>.+?) 发声次数 (?P<count>\d+) 顺序 (?P<order>\d+) (?P<screen_position>画内|画外) 固定文字音色 (?P<voice_ref>.*?) 情绪 (?P<emotion>.*?) 语言 (?P<language>.*?) 发声时间 (?P<time>.*?) 台词')
 
@@ -50,6 +53,7 @@ def align_split_dialogue(expected, actual):
             end += 1
         if len(fragments) > 1 and rest == part:
             first = {**first, "text": target, "fragments": fragments,
+                     "source_line": "\n".join(row.get("source_line", "") for row in actual[pos - 1:end]),
                      "fragment_deliveries": [row.get("delivery", "") for row in actual[pos - 1:end]]}
             pos = end
         aligned.append(first)
@@ -169,29 +173,29 @@ def voice_contract(dialogue, sources=(), sound=None):
 
 def dialogue_records(text):
     records = []
-    current_time = None
+    group_time = None
     voices = {}
     sections = dict(sections_of(text))
     for name, profile in voice_lines(sections.get("声音", text)):
         voices.setdefault(name, set()).add(profile)
     speech_text = sections.get("动作与对白时间轴", text)
     for unit in speech_text.splitlines():
-        # A section boundary ends a preceding timeline window. Never carry a
-        # timestamp from the timeline into the separate sound/lock sections.
-        if unit.strip().strip('【】[]# ') in HEADINGS:
-            current_time = None
+        if TIME_WINDOW.fullmatch(unit.strip()):
+            group_time = time_window(unit)
+            continue
         canonical = CANONICAL.match(unit)
         natural = NATURAL.search(unit)
         windows = list(TIME_WINDOW.finditer(unit[:natural.start()] if natural else unit))
-        if windows:
-            current_time = [float(windows[-1][1]), float(windows[-1][2])]
+        if windows or (not natural and unit.strip()):
+            group_time = None
+        current_time = [float(windows[-1][1]), float(windows[-1][2])] if windows else group_time
         matches = list(QUOTE.finditer(unit))
         if natural:
             raw = natural['text'].strip()
             quoted = QUOTE.match(raw)
             raw = (quoted.group(1) if quoted.group(1) is not None else quoted.group(2)) if quoted else raw
             delivery = natural['delivery']
-            record = {'text': raw, 'speaker': natural['speaker'], 'delivery': delivery, 'kind': natural['kind'],
+            record = {'source_line': unit, 'text': raw, 'speaker': natural['speaker'], 'delivery': delivery, 'kind': natural['kind'],
                       'count': '1', 'order': str(len(records) + 1)}
             if quoted and natural['text'].strip()[quoted.end():].strip():
                 record['trailing_description'] = natural['text'].strip()[quoted.end():].strip()
@@ -222,7 +226,7 @@ def dialogue_records(text):
                        and not (left <= m.start() and m.end() <= right and m[1] and m[1] in raw)]
         for match in matches:
             raw = match.group(1) if match.group(1) is not None else match.group(2)
-            record = {'text': raw, 'speaker': None}
+            record = {'source_line': unit, 'text': raw, 'speaker': None}
             if canonical:
                 record.update(canonical.groupdict(), kind="台词")
             elif match.group(2) is not None and '=' in raw:

@@ -3,6 +3,7 @@ import re
 from decimal import Decimal
 from difflib import unified_diff
 
+from clip_framing import SHOT_ROW
 from direct_dialogue import (CANONICAL, HEADING, NATURAL, QUOTE, SHOT, TIME_WINDOW,
                              align_split_dialogue, dialogue_records, sections_of, time_window)
 
@@ -130,7 +131,7 @@ def trigger_review(data, text, *, compact=False):
         line = row.strip()
         if re.match(r"^\S+?固定音色[：:]", line):
             break
-        match = SHOT.match(line)
+        match = (SHOT_ROW if compact else SHOT).match(line)
         if match:
             current = match[1]
             line = line[match.end():]

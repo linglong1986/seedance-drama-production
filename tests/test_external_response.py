@@ -47,7 +47,7 @@ class ExternalResponseTests(unittest.TestCase):
         value["shot_checks"][0]["time_window_s"] = [0, 5]
         self.aggregate = {k: value[k] for k in ("rule_bindings", "ruleset_sha256", "coverage_version",
                                                  "decision", "quality_summary")}
-        self.aggregate.update(response_version="G7-EPISODE-RESPONSE-1.0",
+        self.aggregate.update(zip_sha256=direct.digest(self.package), response_version="G7-EPISODE-RESPONSE-1.0",
                               reviews=[dict(clip_id=args.clip, revision="R1",
                                             candidate_sha256=direct.digest(self.root / "final.txt"), response=value)])
 
@@ -66,6 +66,17 @@ class ExternalResponseTests(unittest.TestCase):
         single["response"]["shot_checks"][0]["checks"][0]["evidence_refs"] = ["CANDIDATE-FINAL#L2"]
         with self.assertRaisesRegex(ValueError, "pass_without_source"):
             self.prepare()
+
+    def test_binding_covers_more_than_candidate_text(self):
+        self.freeze()
+        self.assertEqual(self.prepare(), "FULL_CROSS_CHECKED")
+        # Same Clip and candidate bytes, different frozen archive.
+        other = self.root / "other.zip"
+        other.write_bytes(self.package.read_bytes())
+        with zipfile.ZipFile(other, "a") as archive:
+            archive.comment = b"different delivery"
+        with self.assertRaisesRegex(ValueError, "ZIP binding mismatch"):
+            g7_revision.prepare(other, self.report)
 
     def test_wrong_hash_version_and_extra_fields(self):
         self.freeze()
@@ -120,7 +131,7 @@ class ExternalResponseTests(unittest.TestCase):
             self.assertNotIn("g7_episode_response.schema.json", entry)
             bound = json.loads(archive.read("00_集审查索引.json"))["clips"][0]
         response = dict(issue_checks=[], external_gates=[], findings=[])
-        self.aggregate = dict(review_scope="SCOPED_G7", reviews=[dict(clip_id="E01-01", revision="R2",
+        self.aggregate = dict(zip_sha256=direct.digest(self.package), review_scope="SCOPED_G7", reviews=[dict(clip_id="E01-01", revision="R2",
                                candidate_sha256=bound["candidate_sha256"], response=response)])
         with self.assertRaisesRegex(ValueError, "issue coverage mismatch"):
             self.prepare()

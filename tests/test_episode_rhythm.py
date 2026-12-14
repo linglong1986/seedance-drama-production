@@ -155,6 +155,10 @@ class EpisodeTests(unittest.TestCase):
         p.write_text(text, encoding="utf-8")
         self.assertEqual(self.report()["gaps"][0]["time_s"], [2, 12])
 
+    def test_episode_voice_drift(self):
+        self.data[1]["dialogue"][0]["voice_ref"] = "沙哑的中年女声，普通话"
+        self.assertEqual(self.report()["reason"], "inconsistent_episode_voice")
+
     def test_never_use_shot_window_as_utterance_window(self):
         p = self.bundle(0)["final_path"]
         text = p.read_text(encoding="utf-8").replace("0–2秒 罗姨台词", "罗姨台词")

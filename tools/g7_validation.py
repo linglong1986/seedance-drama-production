@@ -421,6 +421,9 @@ def validate_scoped_response(response, context, clip, revision, text):
     for check in response["issue_checks"]:
         issue = check["issue_id"]
         _validate_evidence_refs(check["evidence_refs"], catalog, "scoped_" + issue)
+        if check["decision"] == "PASS":
+            _require(not any(f["issue_id"] in (issue, check.get("finding_id")) for f in failures),
+                     "scoped_pass_conflicts_with_error:" + issue)
         if check["decision"] == "FAIL":
             # Informal issue keys can be outside the finding schema's G7-I-... namespace.
             target = check.get("finding_id", issue)

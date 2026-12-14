@@ -46,6 +46,51 @@ def check_rules(archive, report, members):
         raise ValueError("review ruleset hash mismatch")
 
 
+def review_contexts(archive, members, candidates, index, scoped):
+    """Run the same evidence and scope checks before publication and on report import."""
+    from g7_media import verify_archive_media
+    from g7_validation import _normalize_evidence_catalog
+
+    by_key = {(row["clip_id"], row["revision"]): row for row in index.get("clips", [])}
+    member_digests = set(members.values())
+    contexts = {}
+    full_ruleset = None
+    if scoped and not by_key:
+        raise ValueError("scoped review requires an episode index")
+    for key, (path, text) in candidates.items():
+        clip, revision = key
+        if not text.strip():
+            raise ValueError(f"empty frozen candidate: {key}")
+        context_path = f"依据/{clip}/{revision}/review_context.json"
+        ctx = None
+        if context_path in members:
+            ctx = json.loads(archive.read(context_path))
+            # Revised DIRECT catalogs use archive paths. Older runs record local source paths.
+            if (ctx["candidate_sha256"] != members[path]
+                    or any(m["sha256"] not in member_digests for m in ctx["evidence_catalog"])
+                    or (ctx.get("archive_paths") and any(members.get(m["path"]) != m["sha256"]
+                                                        for m in ctx["evidence_catalog"]))
+                    or not any(m["id"] == "CANDIDATE-FINAL" and m["sha256"] == members[path]
+                               for m in ctx["evidence_catalog"])):
+                raise ValueError(f"unbound review evidence: {key}")
+        elif by_key.get(key, {}).get("review_context_required"):
+            raise ValueError(f"missing review context: {key}")
+        if ctx is None:
+            if scoped:
+                raise ValueError(f"scoped report requires same-version review context: {key}")
+            continue
+        if not ctx.get("shots"):
+            raise ValueError(f"missing review shots: {key}")
+        check_rules(archive, ctx, members)
+        if not scoped and full_ruleset not in (None, ctx["ruleset_sha256"]):
+            raise ValueError("inconsistent episode rule bindings; export a uniform FULL_G7 ruleset")
+        full_ruleset = ctx["ruleset_sha256"]
+        _normalize_evidence_catalog(ctx["evidence_catalog"])
+        verify_archive_media(archive, members, ctx["evidence_catalog"])
+        contexts[key] = ctx
+    return contexts
+
+
 def validate_report(archive, report, members, candidates, index):
     """Distinguish informal findings, checked envelopes and full DIRECT evidence checks."""
     if not isinstance(report, dict):
@@ -70,7 +115,7 @@ def validate_report(archive, report, members, candidates, index):
         raise ValueError("reviews must cover each frozen Clip/revision exactly once")
     by_key = {(row["clip_id"], row["revision"]): row for row in index.get("clips", [])}
     decisions = set()
-    member_digests = set(members.values())
+    contexts = review_contexts(archive, members, candidates, index, scoped)
     checked = 0
     for row in report["reviews"]:
         clip, revision = key = row["clip_id"], row["revision"]
@@ -81,28 +126,12 @@ def validate_report(archive, report, members, candidates, index):
         for finding in response["findings"]:
             if (finding["clip_id"], finding["revision"]) != key:
                 raise ValueError(f"finding binding mismatch: {key}")
-        context_path = f"依据/{clip}/{revision}/review_context.json"
-        ctx = None
-        if context_path in members:
-            ctx = json.loads(archive.read(context_path))
-            # Revised DIRECT catalogs use archive paths. Older runs record local source paths.
-            if (ctx["candidate_sha256"] != members[path]
-                    or any(m["sha256"] not in member_digests for m in ctx["evidence_catalog"])
-                    or (ctx.get("archive_paths") and any(members.get(m["path"]) != m["sha256"]
-                                                        for m in ctx["evidence_catalog"]))
-                    or not any(m["id"] == "CANDIDATE-FINAL" and m["sha256"] == members[path]
-                               for m in ctx["evidence_catalog"])):
-                raise ValueError(f"unbound review evidence: {key}")
-        elif by_key.get(key, {}).get("review_context_required"):
-            raise ValueError(f"missing review context: {key}")
+        ctx = contexts.get(key)
         if scoped:
             ids = [item["issue_id"] for item in response["issue_checks"]]
             expected = by_key.get(key, {}).get("issue_ids")
             if len(ids) != len(set(ids)) or (expected is not None and set(ids) != set(expected)):
                 raise ValueError(f"scoped issue coverage mismatch: {key}")
-            if ctx is None:
-                raise ValueError(f"scoped report requires same-version review context: {key}")
-            check_rules(archive, ctx, members)
             validate_scoped_response(response, ctx, clip, revision, text)
             continue
 

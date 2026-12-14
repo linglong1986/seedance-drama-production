@@ -25,7 +25,7 @@ from pathlib import Path
 
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
-SCRIPT_VERSION = "g7-review-pack-export-v1.5"
+SCRIPT_VERSION = "g7-review-pack-export-v1.6"
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 METADATA_NAMES = {
     "00_审查入口.md",
@@ -194,6 +194,8 @@ def write_entry(path: Path, spec: dict, records: list[dict]) -> None:
         "# 00｜审查入口",
         "",
         "- G7=NOT_RUN",
+        "- 正式报告顶层 zip_sha256 填写本次收到的整个 ZIP 文件的 SHA256（64 位小写十六进制）。"
+        "按文件原始字节计算或核对包外 SHA256SUMS_EXTERNAL.json 的 zip.sha256。无法核实请保留待核。",
         "- 状态：等待 ChatGPT 独立审查。",
         "- 本包是只读审查资料包。审查者不得修改本包内的正式执行词、锁稿、导演依据或历史裁决。",
         ("- 定向复审输入见 `g7_input_manual.txt`。仅按 `schemas/g7_scoped_response.schema.json` 回填问题、关联影响及未决门禁。"
@@ -460,6 +462,27 @@ def export_staged(spec, started, total_tick, output_zip, scratch):
             raise ValueError("caller_file_conflicts_with_bound_review_rule:" + item["archive_path"])
         by_archive_path[item["archive_path"]] = item
     records = list(by_archive_path.values())
+    # Regenerated revision inputs may live in another staging directory. Bind their
+    # logical archive names and bytes, not those ephemeral source paths or timestamps.
+    identity = dict(exporter=SCRIPT_VERSION, writing_block=sha256(writing_block),
+                    scope=spec.get("review_scope", "FULL_G7"), clips=spec["clip_ids"],
+                    text_only=spec.get("text_only"),
+                    payload=[{k: v for k, v in row.items() if k != "source_path"} for row in records])
+    frozen_id = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    receipt = output_zip.parent / "SHA256SUMS_EXTERNAL.json"
+    if output_zip.exists() or receipt.exists():
+        if not receipt.is_file() or not output_zip.is_file():
+            raise ValueError("incomplete previous export; select a new output directory")
+        previous = json.loads(receipt.read_bytes())
+        if previous.get("inputs_sha256") != frozen_id:
+            raise ValueError("different frozen inputs; select a new output directory")
+        if (sha256(output_zip) != previous["zip"]["sha256"]
+                or previous.get("verified", {}).get("zip_sha256") != previous["zip"]["sha256"]
+                or any(sha256(output_zip.parent / name) != previous["deliverables"][name]["sha256"]
+                       for name in ("G7审查writing-block.md", "FILE_MANIFEST.csv", "SHA256SUMS.txt", "PACK_TIMING.md"))):
+            raise ValueError("previous export integrity mismatch")
+        return {"zip": str(output_zip), "zip_sha256": previous["zip"]["sha256"],
+                "verified": previous["verified"], "records": len(records), "timings": {}, "reused": True}
     write_entry(work_root / "00_审查入口.md", spec, records)
     write_manifest(work_root / "FILE_MANIFEST.csv", records, spec)
     timings["preparation_wall_s"] = time.perf_counter() - prep_tick
@@ -485,6 +508,18 @@ def export_staged(spec, started, total_tick, output_zip, scratch):
 
     verification_tick = time.perf_counter()
     verified = verify_zip(temporary_zip, work_root, hash_rows)
+    from g7_revision import inspect_archive
+    from g7_report import review_contexts
+    with zipfile.ZipFile(temporary_zip) as archive:
+        members, candidates, _ = inspect_archive(archive)
+        if sorted(clip for clip, _ in candidates) != sorted(spec["clip_ids"]):
+            raise ValueError("candidate set does not match registered clips")
+        index = (json.loads(archive.read("00_集审查索引.json"))
+                 if "00_集审查索引.json" in members else {})
+        scope = spec.get("review_scope", "FULL_G7")
+        if index.get("review_scope", "FULL_G7") != scope:
+            raise ValueError("inconsistent episode review scope")
+        review_contexts(archive, members, candidates, index, scope == "SCOPED_G7")
     temporary_zip.replace(output_zip)
     timings["hash_verification_wall_s"] = time.perf_counter() - verification_tick
     timings["total_wall_s"] = time.perf_counter() - total_tick
@@ -497,6 +532,7 @@ def export_staged(spec, started, total_tick, output_zip, scratch):
     shutil.copy2(work_root / "FILE_MANIFEST.csv", output_root / "FILE_MANIFEST.csv")
     shutil.copy2(work_root / "SHA256SUMS.txt", output_root / "SHA256SUMS.txt")
     external = {
+        "verified": verified, "inputs_sha256": frozen_id,
         "zip": {"path": str(output_zip), "sha256": verified["zip_sha256"], "size_bytes": verified["zip_size_bytes"]},
         "deliverables": {
             name: {"path": str(output_root / name), "sha256": sha256(output_root / name)}

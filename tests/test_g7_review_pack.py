@@ -32,6 +32,10 @@ class ReviewPackExportTests(unittest.TestCase):
             "required": True,
             "kind": "g7_manual_input",
         })
+        candidate = root / "candidate.txt"
+        candidate.write_text("frozen candidate", encoding="utf-8")
+        normalized_files.append(dict(source=str(candidate), archive_path="候选/E99-01/R1/正式执行词.txt",
+                                     purpose="冻结候选", required=True, kind="candidate"))
         normalized_files.extend(files)
         spec_path = root / "spec.json"
         spec_path.write_text(json.dumps({
@@ -45,6 +49,18 @@ class ReviewPackExportTests(unittest.TestCase):
         }, ensure_ascii=False), encoding="utf-8")
         return spec_path
 
+    def test_manual_alone_is_not_a_frozen_candidate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            target = root / "E99_G7_轻量独立审查包.zip"
+            path = self.make_spec(root, target, [])
+            spec = json.loads(path.read_bytes())
+            spec["files"] = [f for f in spec["files"] if f["kind"] != "candidate"]
+            path.write_text(json.dumps(spec), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "expected frozen candidates"):
+                g7_review_pack.export(path)
+            self.assertFalse(target.exists())
+
     def test_export_includes_bound_rules_and_verifies_every_zip_member(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -53,8 +69,8 @@ class ReviewPackExportTests(unittest.TestCase):
 
             result = g7_review_pack.export(spec_path)
 
-            self.assertEqual(result["verified"]["members_checked"], 17)
-            self.assertEqual(result["records"], 13)
+            self.assertEqual(result["verified"]["members_checked"], 18)
+            self.assertEqual(result["records"], 14)
             with zipfile.ZipFile(output_zip) as archive:
                 names = set(archive.namelist())
                 required = {
@@ -71,7 +87,7 @@ class ReviewPackExportTests(unittest.TestCase):
                     "direct-core/自然语言表达规范.md",
                     "direct-core/项目锁稿与批量质量合同.md",
                     "seedance-location-designer/references/stage-contract.md",
-                    "依据/锁稿.txt",
+                    "依据/锁稿.txt", "候选/E99-01/R1/正式执行词.txt",
                 }
                 self.assertEqual(names, required)
                 entry = archive.read("00_审查入口.md").decode("utf-8")

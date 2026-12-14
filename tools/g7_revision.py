@@ -8,7 +8,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from direct_dialogue import NATURAL, TIME_WINDOW, align_split_dialogue, sections_of, voice_lines
+from direct_dialogue import NATURAL, QUOTE, TIME_WINDOW, align_split_dialogue, sections_of, voice_lines
 from direct_performance import performance_changes
 import g7_review_pack
 
@@ -96,7 +96,7 @@ def inspect_archive(archive):
     return members, candidates, sorted(missing)
 
 
-INDEX_VERSION = 4
+INDEX_VERSION = 5
 
 
 def index_digest(index):
@@ -105,17 +105,22 @@ def index_digest(index):
     return hashlib.sha256(raw).hexdigest()
 
 
+def verified_index(index):
+    if (not isinstance(index, dict) or index.get("index_version") != INDEX_VERSION
+            or index.get("index_sha256") != index_digest(index)
+            or not all(re.fullmatch("[0-9a-f]{64}", str(index.get(k))) for k in ("zip_sha256", "report_sha256"))):
+        raise ValueError("stale review index; rebuild with prepare")
+    return index
+
+
 def prepare(package, response, cached_path=None):
     raw_report = response.read_bytes()
     report_hash = hashlib.sha256(raw_report).hexdigest()
     with package.open("rb") as stream:
         zip_hash = hashlib.file_digest(stream, "sha256").hexdigest()
-        if cached_path is not None and cached_path.is_file():
-            cached = json.loads(cached_path.read_bytes())
-            if (cached.get("index_version") == INDEX_VERSION and cached.get("zip_sha256") == zip_hash
-                    and cached.get("report_sha256") == report_hash and cached.get("index_sha256") == index_digest(cached)):
-                return cached
         report = json.loads(raw_report.decode("utf-8-sig"))
+        if isinstance(report, dict) and "reviews" in report and report.get("zip_sha256") != zip_hash:
+            raise ValueError("report ZIP binding mismatch")
         stream.seek(0)
         with zipfile.ZipFile(stream) as archive:
             members, candidates, legacy_checksums = inspect_archive(archive)
@@ -129,8 +134,6 @@ def prepare(package, response, cached_path=None):
     wrappers = report.get("reviews")
     if wrappers is None:
         wrappers = [{"response": report}]
-    elif report.get("findings"):
-        wrappers = [*wrappers, {"response": report}]
     for container in [report, *[w["response"] for w in wrappers], *wrappers]:
         for key in ("review_level", "review_scope"):
             if container.get(key):
@@ -188,6 +191,14 @@ def prepare(package, response, cached_path=None):
             "candidates": [{"clip_id": c, "revision": rev, "member": path, "sha256": members[path]}
                            for (c, rev), (path, _) in candidates.items()], "findings": rows}
     result["index_sha256"] = index_digest(result)
+    # A checksum inside the index is not authoritative. Derive the scope from
+    # the original report even if the supplied copy has a fresh checksum.
+    if cached_path is not None and cached_path.is_file():
+        cached = json.loads(cached_path.read_bytes())
+        if (isinstance(cached, dict) and cached.get("index_version") == INDEX_VERSION
+                and cached.get("zip_sha256") == zip_hash and cached.get("report_sha256") == report_hash
+                and cached.get("index_sha256") == index_digest(cached) and cached != result):
+            raise ValueError("review index conflicts with frozen report")
     return result
 
 
@@ -197,7 +208,7 @@ NAME = r"[\w·]+?"
 SPEECH = re.compile(rf"(?P<speaker>{NAME})(?:闭唇心声|现场|台词|心声|内心|旁白|画内|画外)")
 LABEL = re.compile(rf"[｜|]\s*({NAME})台词\s*(?:[（(].*?[）)])?\s*[：:]\s*$")
 LEADING_NAME = re.compile(rf"({NAME})\s*[，,]")
-TEXT = re.compile(r"[{｛]([^{}｛｝]+)[}｝]|[“「『\"](.+?)[”」』\"]")
+
 
 
 def timeline(text):
@@ -206,7 +217,7 @@ def timeline(text):
         raise ValueError("expected one 【动作与对白时间轴】 heading")
     body = re.split(r"(?m)^【[^】\n]+】", parts[1], maxsplit=1)[0]
     records = []
-    current_time = None
+    group_time = None
     for line_no, line in enumerate(body.splitlines(), parts[0].count("\n") + 1):
         # Scope this fast comparison to explicitly timed speech rows. Unknown
         # speech formats are reported with their line number for source review.
@@ -214,8 +225,12 @@ def timeline(text):
         natural = NATURAL.search(line)
         prefix = line[:natural.start()] if natural else line[:speech.start()] if speech else line
         windows = list(TIME_WINDOW.finditer(prefix))
-        if windows:
-            current_time = [float(windows[-1][1]), float(windows[-1][2])]
+        if TIME_WINDOW.fullmatch(line.strip()):
+            group_time = [float(windows[-1][1]), float(windows[-1][2])]
+            continue
+        if windows or (not natural and not speech and line.strip()):
+            group_time = None
+        current_time = [float(windows[-1][1]), float(windows[-1][2])] if windows else group_time
         if not speech:
             if natural:
                 if current_time is None or re.search(r"[「『“”」』\"{}｛｝]", natural["text"]):
@@ -234,7 +249,7 @@ def timeline(text):
         voice = label or direct_label or SPEECH.match(prefix)
         if not voice and re.search(r"现场|画内|画外|心声|内心|旁白", prefix):
             voice = re.match(rf"({NAME})使用.+?(?:画内|画外)", prefix) or LEADING_NAME.match(prefix)
-        utterance = TEXT.match(spoken)
+        utterance = QUOTE.match(spoken)
         if not (voice and utterance):
             raise ValueError(f"unrecognised dialogue at line {line_no}: {line}")
         if re.search(r"[{｛]|[：:]\s*[“「『\"]", spoken[utterance.end():]):
@@ -249,8 +264,11 @@ def compare(before, after, *, allow_silent=False):
     baseline, revision = timeline(before), timeline(after)
     if not baseline and not revision and not allow_silent:
         raise ValueError("no recognised timed dialogue; confirm silent Clip or inspect format")
-    count = len(revision)
-    revision = align_split_dialogue(baseline, revision)
+    original_count, count = len(baseline), len(revision)
+    if original_count > count:
+        baseline = align_split_dialogue(revision, baseline)
+    else:
+        revision = align_split_dialogue(baseline, revision)
     differences = []
     for index in range(max(len(baseline), len(revision))):
         old = baseline[index] if index < len(baseline) else None
@@ -263,7 +281,7 @@ def compare(before, after, *, allow_silent=False):
     old_profiles, new_profiles = profiles(before), profiles(after)
     if old_profiles and old_profiles != new_profiles:
         differences.append({"field": "fixed_voice", "before": old_profiles, "after": new_profiles})
-    return {"original_count": len(baseline), "revised_count": count, "differences": differences,
+    return {"original_count": original_count, "revised_count": count, "differences": differences,
             "performance_changes": performance_changes(before, after)}
 
 
@@ -292,8 +310,9 @@ def review_scope(index, override=None):
     raise ValueError("review scope unresolved; specify the approved --scope")
 
 
-def revision_spec(root, index, revision, destination, scope=None, impact_clips=()):
+def revision_spec(root, index, revision, destination, scope=None, impact_clips=(), response=None):
     """Map an explicitly selected frozen delivery tree to the episode exporter."""
+    verified_index(index)
     root = root.resolve(strict=True)
     destination = destination.resolve()
     if destination.is_relative_to(root):
@@ -358,38 +377,38 @@ def revision_spec(root, index, revision, destination, scope=None, impact_clips=(
         files.append(dict(source=str(path), archive_path=arc, kind=kind, purpose=purpose, required=True, sha256=sha))
     if candidates.keys() != selected:
         raise ValueError("missing frozen candidate(s): " + ", ".join(sorted(selected - candidates.keys())))
-    if parent_member:
-        from g7_assemble import check_revision
-        by_clip = {row["clip_id"]: row for row in rows}
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        inputs = destination.with_name(destination.name + ".inputs")
-        if inputs.exists() or destination.exists():
-            raise ValueError("select a new destination for this frozen spec")
-        with tempfile.TemporaryDirectory(dir=destination.parent) as tmp, zipfile.ZipFile(baseline) as base:
-            stage = Path(tmp) / "inputs"
-            stage.mkdir()
+    if not parent_member:
+        raise ValueError("include the indexed baseline ZIP to recheck revisions")
+    if response is None:
+        response = next((Path(f["source"]) for f in files if f["sha256"] == index["report_sha256"]), None)
+    if response is None or prepare(baseline, response) != index:
+        raise ValueError("index does not match baseline and original report; supply --response")
+    from g7_assemble import check_revision
+    by_clip = {row["clip_id"]: row for row in rows}
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    inputs = destination.with_name(destination.name + ".inputs")
+    if inputs.exists() or destination.exists():
+        raise ValueError("select a new destination for this frozen spec")
+    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp, zipfile.ZipFile(baseline) as base:
+        stage = Path(tmp) / "inputs"
+        stage.mkdir()
 
-            def include(source, member, kind, purpose, digest=None):
-                target = inputs / source.relative_to(stage)
-                files.append(dict(source=str(target), archive_path=member, kind=kind, purpose=purpose,
-                                  required=True, sha256=digest or g7_review_pack.sha256(source)))
+        def include(source, member, kind, purpose, digest=None):
+            target = inputs / source.relative_to(stage)
+            files.append(dict(source=str(target), archive_path=member, kind=kind, purpose=purpose,
+                              required=True, sha256=digest or g7_review_pack.sha256(source)))
 
-            for binding in bindings:
-                clip = binding["clip_id"]
-                path = candidates[clip]
-                check_revision(base, by_clip[clip], path, decode(path.read_bytes()), binding,
-                               argparse.Namespace(revision=revision), stage, include)
-                if scope == "SCOPED_G7" and not binding["review_context_required"]:
-                    raise ValueError("scoped review requires a DIRECT manifest: " + clip)
-            stage.rename(inputs)
-    elif (scope == "SCOPED_G7" or any("【动作与对白时间轴】" in decode(p.read_bytes()) for p in candidates.values())
-          or any(name.endswith("/manifest.json") for name in index.get("member_sha256", {}))):
-        raise ValueError("include the indexed baseline ZIP to recheck DIRECT revisions")
+        for binding in bindings:
+            clip = binding["clip_id"]
+            path = candidates[clip]
+            check_revision(base, by_clip[clip], path, decode(path.read_bytes()), binding,
+                           argparse.Namespace(revision=revision), stage, include)
+            if scope == "SCOPED_G7" and not binding["review_context_required"]:
+                raise ValueError("scoped review requires a DIRECT manifest: " + clip)
+        stage.rename(inputs)
     unchanged = []
     for row in rows:
         if row["clip_id"] not in selected:
-            if not parent_member:
-                raise ValueError("include the indexed baseline ZIP to bind unchanged Clips")
             unchanged.append({**row, "archives": [parent_member, *row.get("archives", [])]})
     review_index = dict(episode_id=episode, review_scope=scope, clips=bindings,
                         unchanged_clips=unchanged, g7_state="G7=NOT_RUN")
@@ -417,6 +436,7 @@ def main():
     spec.add_argument("index", type=Path)
     spec.add_argument("revision")
     spec.add_argument("output", type=Path)
+    spec.add_argument("--response", type=Path, help="original report if not included in delivery tree")
     spec.add_argument("--scope", choices=("SCOPED_G7", "FULL_G7"))
     spec.add_argument("--impact-clip", action="append", default=[])
     assemble = commands.add_parser("assemble", help="build and verify a revision ZIP directly from a frozen package and reviewed edits")
@@ -426,7 +446,7 @@ def main():
     assemble.add_argument("dispositions", type=Path, help="JSON array of per-issue decisions")
     assemble.add_argument("revision")
     assemble.add_argument("output_dir", type=Path)
-    assemble.add_argument("--index", type=Path, help="reuse a verified index for the same ZIP and report")
+    assemble.add_argument("--index", type=Path, help="cross-check an existing index for the same ZIP and report")
     assemble.add_argument("--scope", choices=("SCOPED_G7", "FULL_G7"))
     assemble.add_argument("--impact-clip", action="append", default=[])
     assemble.add_argument("--evidence", type=Path, action="append", default=[])
@@ -440,13 +460,13 @@ def main():
         print(json.dumps(result, ensure_ascii=False))
         return 0
     if args.action == "issues":
-        groups = issue_groups(json.loads(args.index.read_bytes()))
+        groups = issue_groups(verified_index(json.loads(args.index.read_bytes())))
         if args.clip:
             groups = {args.clip: groups[args.clip]}
         print(json.dumps(groups, ensure_ascii=False, indent=2))
         return 0
     if args.action == "spec":
-        result = revision_spec(args.root, json.loads(args.index.read_bytes()), args.revision, args.output, args.scope, args.impact_clip)
+        result = revision_spec(args.root, json.loads(args.index.read_bytes()), args.revision, args.output, args.scope, args.impact_clip, args.response)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         with args.output.open("x", encoding="utf-8") as stream:
             json.dump(result, stream, ensure_ascii=False, indent=2)

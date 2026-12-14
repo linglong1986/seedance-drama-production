@@ -41,7 +41,13 @@ class ExternalG7OnlyTests(unittest.TestCase):
             (directory / "final_prompt.txt").write_bytes(final.read_bytes())
             direct_pipeline.write(directory / "check.json", {"bindings": {"final": sha}, "deterministic_pass": True})
             direct_pipeline.write(directory / "loaded_bindings.json", {})
-            direct_pipeline.write(directory / "review_context.json", {"candidate_sha256": sha})
+            rules = direct_runtime.rule_bindings(direct_runtime.rule_plan({}))
+            direct_pipeline.write(directory / "review_context.json", {
+                "candidate_sha256": sha, "rule_bindings": rules,
+                "ruleset_sha256": direct_runtime.ruleset_digest(rules),
+                "shots": [{"id": "shot-01", "time": [0, 1]}],
+                "evidence_catalog": [dict(id="CANDIDATE-FINAL", kind="candidate", path=str(final),
+                                          sha256=sha, line_count=1)]})
             direct_runtime.freeze_review_files(directory, packet)
             manifests.append(manifest)
             rows.append((directory, final, packet))
@@ -77,7 +83,7 @@ class ExternalG7OnlyTests(unittest.TestCase):
             result = self.export(*values)
             self.assertEqual(result["clip_ids"], ["E99-03"])
             self.assertEqual(Path(result["path"]).name, "E99_G7_轻量独立审查包.zip")
-            self.assertEqual(Path(result["path"]).parent, Path(temporary) / "runs/episodes/E99")
+            self.assertEqual(Path(result["path"]).parent.parent, Path(temporary) / "runs/episodes/E99")
             self.assertEqual(len(list(Path(temporary).rglob("*.zip"))), 1)
 
     def test_episode_exports_one_zip_with_missing_clip_number(self):

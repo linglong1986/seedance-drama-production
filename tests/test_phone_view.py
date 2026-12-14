@@ -31,7 +31,9 @@ class PhoneViewTests(unittest.TestCase):
             sha = runtime.direct.digest(final)
             (run / "final_prompt.txt").write_bytes(final.read_bytes())
             runtime.direct.write(run / "check.json", {"bindings": {"final": sha}, "deterministic_pass": True})
-            runtime.direct.write(run / "review_context.json", {"candidate_sha256": sha})
+            context = runtime.direct.load(run / "review_context.json")
+            context["candidate_sha256"] = context["evidence_catalog"][0]["sha256"] = sha
+            runtime.direct.write(run / "review_context.json", context)
             packet = "\n冻结候选正式执行词\n" + authored["execution_prompt"] + "\n"
             runtime.freeze_review_files(run, packet)
             catalog = runtime.build_evidence_catalog([], [], [], final, run / "check.json")
