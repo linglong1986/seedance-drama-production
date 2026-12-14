@@ -142,9 +142,12 @@ DIRECT 先校验[六份规则](references/G7_RULE_BINDINGS.json)的版本和 SHA
 
 - 每次交付以命令输出的 ZIP 路径与 SHA256 为准。同一份冻结输入重复导出会校验并复用原文件。不同版本分目录保存。若收到 `EPISODE_EXPORT_FAILED`，已冻结的合格片段仍在队列中等待外审。核对并恢复缺失或损坏的原始依据后，运行 `export-episode` 重试。
 - 首审、完整复审和定向复审的正式报告都要在顶层填写 `zip_sha256`，绑定收到的原始 ZIP。按照新格式重新导出并独立审查后再提交正式报告。旧报告可以保留原件，将需要跟进的意见另存为非正式清单。不要给历史结论补填新包哈希。
+- 外部门禁证据 ID 可包含中文、字母、数字、下划线和连字符。文本证据用 `入口截图#L1` 这样的行号引用，二进制文件直接引用 ID。审查入口会按类型列出图片、音频和视频。
+- 全审报告的逐镜 `ERROR` 必须对应本镜失败的检查项，涉及 G7-12 时核对失败的外部门禁。摘录行必须位于填写的候选栏目内。全稿问题使用 `__GLOBAL__`，镜号与时间窗均填 `null`。
 - 使用 `image`、`audio`、`video` 类型的外部门禁证据时，创作端和回填端均须能在 PATH 找到 FFmpeg。程序会尝试解码一帧或一段音频。实际人物、音色、口型、字幕和同步情况仍需由独立审查者核对。纯文字流程无需安装 FFmpeg。
 - 新建运行目录的标识包含登记库文件名、Clip ID 和修订号。同目录的两个登记库即使使用相同片段编号和修订号，仍各自保存运行证据。不要在冻结与重导之间重命名登记库。已有旧目录按原记录读取。
 - 同一集的全审资料采用一致的规则版本与引用范围。不要把旧版局部摘取与全文绑定混用。同名发声人的固定音色需跨片段一致，获批例外按角色、版本、适用片段和时窗核对。对白单独标明发声窗，重复台词的跨切续声写在对应发声行。
+- Shot IR 进入正式编译前，来源合同的 `approved_facts` 须覆盖 `/model_constraints`。已确认或锁定的 `duration.value` 填正数秒数，须与镜头时间轴总长一致。变更画幅等参数后需重新取得对应批准。
 - Shot IR 的摄影设计与来源齐全且符合编译条件时，编译器可生成 `PENDING_INDEPENDENT_REVIEW` 交接包。生成交接包后 `production_release` 仍为 `false`。
 
 ## 在本地检查
@@ -174,10 +177,12 @@ python -m unittest discover -s tests -v
 ## 接入自己的剧集
 
 1. 参考[整集清单](examples/E03/E03-01.json)或[单段清单](examples/E02-01/manifest.json)建立独立目录。路径相对 manifest，源文件使用原始字节的 SHA256。锁稿、批准设计、必要相邻段和素材表需要实际绑定。独立文字空间图用 `location_map`，已有剧本或导演方案包含足够空间关系时直接复用。独立表演方案放在 `source_files`，标为 `kind: "acting_plan"`。仅填 `design` 备注会收到提示，正文不会进入创作。示例的 `final` 指向已存在的教学稿，只用于 `check`。正式创作需指定未占用的输出路径。
-2. 首次设计只有允许范围时使用 `time_mode: "window"`。已有批准起止时使用 `time_mode: "exact"`。同一句话锁定出现两次时登记两个不同 ID。
+2. 首次设计只有允许范围时使用 `time_mode: "window"`。已有批准起止时使用 `time_mode: "exact"`。同一句话锁定出现两次时登记两个不同 ID。对白按清单顺序起声，允许同时开口和重叠。画面文字可写作“墙上的牌子写着「照相馆」”。实际对白另起一行标明时窗和说话人。`shot-01`、`S01` 和 `镜01` 指向同一镜，不能重复登记。
 3. 只写文本可以在编译后停止。整集任务按[导出说明](seedance-g7-reviewer/references/review-pack-export.md)登记和冻结。`run` 需要已登录的 Codex CLI，会调用模型进行创作。G7 独立外审由另一个 ChatGPT 上下文完成。
 4. 收到外审 JSON 后按[修订流程](references/external-g7-revision.md)建立意见索引。核对 `report_validation` 和证据边界，再按授权修订。`dialogue` 将原文、说话人、时间差异与 `performance_changes` 中的表演变化分开列出。程序不会给出生产发布批准。
 
-DIRECT manifest 可用 `fov_comparison` 绑定同版资料。例如 `{"shot_ir":"shot-ir.json","compiler_packet":"compiled.json","design":"design.json","continuity":["segments.json"],"versions":["r0.json","r1.json"]}`。路径相对 manifest，前两项必填。运行 `check` 或 `run` 会将比对结论和输入绑定写入核验。没有 Shot IR 时单列 `NOT_RUN`，实际影像及独立审查按项目门禁验收。
+DIRECT manifest 可用 `fov_comparison` 绑定同版资料。例如 `{"shot_ir":"shot-ir.json","compiler_packet":"compiled.json","design":"design.json","continuity":["segments.json"],"versions":["r0.json","r1.json","adjacent-r1.json"]}`。路径相对 manifest，前两项必填。运行 `check` 或 `run` 会将比对结论和输入绑定写入核验。未配置比对时显示 `NOT_RUN`。材料不全时保留 `OPEN`，发现冲突时标为 `FAIL`。
+
+比对会核对片段、镜号、编译输入摘要和逐镜设计摘要，含焦点与景深。连续段的首段视场角须与 Shot IR 一致，后续变化需显式标记切镜或有意运镜。版本清单需包含当前片段的至少两个不同版本，另提供其他片段的记录以检查跨片段复用。实际影像仍需独立审查。
 
 **公开仓库使用提醒**　项目锁稿、回片、语音、运行记录和外审 ZIP 留在项目私有工作区。外审包可能包含所列源文件全文及本地路径，提交审查前检查授权范围。上游资料保留各自的来源和许可说明。

@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from clip_framing import SIZES, edge_sizes, framing_joins
-from direct_dialogue import NATURAL, SHOT, TIME_WINDOW, align_split_dialogue, dialogue_records, sections_of
+from direct_dialogue import NATURAL, SHOT, TIME_WINDOW, align_split_dialogue, dialogue_records, reversed_onsets, sections_of
 
 
 def episode_id_for_clip(clip_id):
@@ -67,7 +67,7 @@ def _speech(text, data):
     if len(rows) != len(actual):
         return None
     aligned = align_split_dialogue(data["dialogue"], actual)
-    if len(aligned) != len(data["dialogue"]):
+    if len(aligned) != len(data["dialogue"]) or any(reversed_onsets(rows)):
         return None
     for lock, said in zip(data["dialogue"], aligned):
         if any(said.get(key) != lock[key] for key in ("speaker", "text")):

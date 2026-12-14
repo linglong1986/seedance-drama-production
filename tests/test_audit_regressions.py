@@ -42,6 +42,24 @@ class ActingContractTests(unittest.TestCase):
     def inspect(self, model):
         return model_prompt.inspect_pair(self.data, self.source, model)
 
+    def test_visual_inscriptions_and_extra_speech_in_both_prompts(self):
+        for phrase in ("墙上的牌子写着「照相馆」。", "手机屏幕显示「谢谢」。", "纸条写着：“靠近一点。”"):
+            source = self.source.replace("母亲望着镜头。", phrase + "母亲望着镜头。")
+            model = self.model.replace("母亲仍看镜头", phrase + "母亲仍看镜头")
+            with self.subTest(phrase=phrase):
+                self.assertFalse(self.errors(source))
+                self.assertFalse(self.inspect(model)["errors"])
+                self.assertFalse(g7_revision.compare(self.source, source)["differences"])
+        for phrase in ("女儿说：好的。", "女儿低声问道：现在吗？", "墙上的牌子写着「照相馆」。女儿说：好的。"):
+            source = self.source.replace("母亲望着镜头。", phrase + "母亲望着镜头。")
+            model = self.model.replace("母亲仍看镜头", phrase + "母亲仍看镜头")
+            with self.subTest(phrase=phrase):
+                self.assertIn("unrecognized_speech", self.errors(source))
+                self.assertIn("model_unrecognized_speech", self.inspect(model)["errors"])
+                with self.assertRaisesRegex(ValueError, "unrecognised dialogue"):
+                    g7_revision.timeline(source)
+        self.assertIn("asset_not_bound", self.errors(self.source.replace("「靠近一点。」", "「靠近一点。」参考@image1。")))
+
     def test_audible_reminder_cannot_become_inner_speech(self):
         for kind in ("心声", "旁白"):
             changed = self.source.replace("摄影师台词", "摄影师" + kind)
@@ -312,6 +330,25 @@ class RevisionTests(unittest.TestCase):
         manual.write_text("更改审核输入", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "frozen_input_changed"):
             g7_revision.g7_review_pack.export(dest)
+
+    def test_chinese_gate_evidence_id_survives_repack_and_scoped_review(self):
+        proof = self.root / "capture.md"
+        proof.write_text("入口核对记录", encoding="utf-8")
+        self.args.gate_evidence = [["E01-01", "入口截图", "generation_entry_capture", str(proof)]]
+        package = self.assemble()
+        gate = deepcopy(self.full["reviews"][0]["response"]["external_gates"][1])
+        gate.update(status="PASS", evidence_refs=["入口截图#L1"])
+        check = dict(issue_id="G7-I-1", decision="OPEN", rationale="等待回片", evidence_refs=["CANDIDATE-FINAL#L1"])
+        response = dict(issue_checks=[check], external_gates=[gate], findings=[])
+        report = dict(zip_sha256=direct.digest(package), review_scope="SCOPED_G7", reviews=[
+            dict(clip_id="E01-01", revision="R2", candidate_sha256=direct.digest(self.path), response=response)])
+        direct.write(self.args.response, report)
+        self.assertEqual(g7_revision.prepare(package, self.args.response)["report_validation"],
+                         "SCOPED_SCHEMA_AND_BINDINGS")
+        gate["evidence_refs"] = ["入口截图#L2"]
+        direct.write(self.args.response, report)
+        with self.assertRaisesRegex(ValueError, "out_of_range"):
+            g7_revision.prepare(package, self.args.response)
 
     def test_scoped_evidence_and_outstanding_failures(self):
         proof = self.root / "capture.md"

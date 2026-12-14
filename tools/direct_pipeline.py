@@ -13,8 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "validators") not in sys.path:
     sys.path.insert(0, str(ROOT / "validators"))
 from fov_validator import ANGLE, APPROVED_FOV, compare_fov_files
-from direct_dialogue import (HEADINGS, QUOTE, NATURAL, TIME_WINDOW, SHOT, action_windows, align_split_dialogue, dialogue_records, dialogue_diagnostics,
-                             sections_of, shots_of, voice_contract, voice_lines, voice_metadata_fields)
+from direct_dialogue import (CANONICAL, HEADINGS, NATURAL, QUOTE, SHOT, TIME_WINDOW, action_windows,
+                             align_split_dialogue, dialogue_diagnostics, dialogue_records, mask_visual_quotes,
+                             reversed_onsets, sections_of, shot_number, shots_of, unrecognized_speech,
+                             voice_contract, voice_lines, voice_metadata_fields)
 from voice_continuity import check_mixed_lines, mixed_voice_maps
 from clip_framing import conflicting_plan, edge_sizes, framing_review
 from creation_rules import rule_mode, select_rules
@@ -63,7 +65,11 @@ def unbound_tags(assets, text):
     tags = set()
     for line in text.splitlines():
         speech = NATURAL.search(line)
-        tags.update(ASSET_TAG.findall(line[:speech.start("text")] if speech else line))
+        if speech:
+            quoted = QUOTE.match(speech["text"])
+            suffix = speech["text"][quoted.end():] if quoted else ""
+            line = line[:speech.start("text")] + " " + suffix
+        tags.update(ASSET_TAG.findall(line))
     return sorted(tags - allowed)
 
 
@@ -136,9 +142,13 @@ def validate_manifest(data):
         previous = 0
         for item in data[group]:
             name = item.get("id")
-            if not isinstance(name, str) or not name.strip() or name in seen:
+            key = name
+            if group == "shots" and isinstance(name, str):
+                digits = shot_number(name)
+                key = (digits.lstrip("0") or "0") if digits.isdecimal() else digits
+            if not isinstance(name, str) or not name.strip() or key in seen:
                 raise ValueError("duplicate_dialogue_id" if group == "dialogue" else "shot_coverage_or_duplicate_id")
-            seen.add(name)
+            seen.add(key)
             window = item.get("time")
             if (not isinstance(window, list) or len(window) != 2 or not all(map(number, window))
                     or not 0 <= window[0] < window[1] <= duration):
@@ -188,6 +198,8 @@ def timeline_errors(timeline, duration):
             shot = float(marker[2]), float(marker[3])
             line = line[marker.end():]
         speech = NATURAL.search(line)
+        if not speech and not CANONICAL.match(line) and unrecognized_speech(mask_visual_quotes(line)):
+            issues.append(dict(code="unrecognized_speech", line=n))
         prefix = line[:speech.start()] if speech else line
         issues.extend(dict(code=code, line=n) for code in action_time_errors(prefix, duration, shot))
     return issues
@@ -276,6 +288,10 @@ def check(manifest):
             review.append(notice)
         if len(actual_dialogue) != len(data["dialogue"]):
             errors.append({"code": "dialogue_count_changed"})
+        else:
+            for index in reversed_onsets(row.get("time") for row in actual_dialogue):
+                errors.append({"code": "dialogue_onset_order_changed", "id": data["dialogue"][index]["id"],
+                               "actual": actual_dialogue[index]["time"]})
         for expected, actual in zip(data["dialogue"], actual_dialogue):
             for key in ("speaker", "text", "voice_ref", "screen_position"):
                 if key not in actual:
@@ -313,7 +329,7 @@ def check(manifest):
         timeline = sections.get("动作与对白时间轴", "")
         errors.extend(timeline_errors(timeline, data["duration_s"]))
         actual_shots = shots_of(timeline)
-        expected_shots = [{"id": re.sub(r"^(?:shot[-_ ]?|S|镜)(?=\d+$)", "", str(shot["id"]), flags=re.I),
+        expected_shots = [{"id": shot_number(shot["id"]),
                            "time": shot["time"]} for shot in data["shots"]]
         if actual_shots != expected_shots:
             errors.append({"code": "shot_identity_order_or_time_changed"})
@@ -332,7 +348,8 @@ def check(manifest):
                     bindings[str(path)] = digest(path)
             outcome = compare_fov_files(bound("shot_ir"), bound("compiler_packet"), bound("design"), final,
                         [resolve(base, p) for p in comparison.get("continuity", [])],
-                        [resolve(base, p) for p in comparison.get("versions", [])])
+                        [resolve(base, p) for p in comparison.get("versions", [])],
+                        expected_clip_id=data["clip_id"], expected_shot_numbers=[s["id"] for s in expected_shots])
             result["fov_comparison"] = outcome
             if outcome["status"] != "PASS":
                 (errors if outcome["status"] == "FAIL" else review).append({"code": "fov_cross_file_" + outcome["status"].lower()})

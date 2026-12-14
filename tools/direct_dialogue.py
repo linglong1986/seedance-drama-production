@@ -33,14 +33,57 @@ HEADING = re.compile(r"^【([^】\n]+)】[ \t]*", re.M)
 SHOT = re.compile(r"^[ \t]*(?:镜|S)(\d+)[，, \t　]+" + TIME_WINDOW.pattern, re.M | re.I)
 
 
+EXTRA_SPEECH = re.compile(r'(?:台词|心声|旁白|说道?|问道?|答道?|喊道?|对白)\s*[：:]\s*\S')
+SPOKEN_QUOTE = re.compile(
+    r"(?:台词|旁白|心声|对白|说(?:道|着)?|问(?:道)?|答(?:道)?|喊(?:道)?|低语|耳语|嘀咕|"
+    r"[（(](?:画内|画外|心声|旁白)[^）)]*[）)]|"
+    r"\b(?:says?|said|asks?|asked|replies|replied|whispers?|whispered|shouts?|shouted|dialogue|voiceover)\b)"
+    r"\s*[,，:：]?\s*[「『“‘\"'{｛]", re.I)
+VISUAL_LABEL = re.compile(
+    r"(?:屏幕|画面|手机|标牌|招牌|牌子|门牌|纸条|日历|海报|纸上|黑板|照片|墙上|标语|招贴|字样|文字|字幕)"
+    r"(?:上|中|里|背面)?(?:清楚|清晰)?(?:写着|写有|写|印着|印有|显示着?|出现|标着|刻着|为|是)?\s*[：:]?\s*$"
+)
+
+
+def mask_visual_quotes(line):
+    """Ignore explicit on-screen inscriptions without changing dialogue text or offsets."""
+    def mask(match):
+        if match[1] and VISUAL_LABEL.search(line[:match.start()]):
+            return " " * len(match[0])
+        return match[0]
+    return QUOTE.sub(mask, line)
+
+
+def unrecognized_speech(line):
+    """Common unsupported spoken cues, including an unquoted line embedded in action."""
+    return bool(EXTRA_SPEECH.search(line) or SPOKEN_QUOTE.search(line)
+                or (TIME_WINDOW.search(line) and re.search(r'[：:]\s*[「『“"{｛]', line)))
+
+
 def sections_of(text):
     parts = HEADING.split(text)
     return [("参考素材" if title == "当前参考素材" else title, body)
             for title, body in zip(parts[1::2], parts[2::2])]
 
 
+def shot_number(identifier):
+    """Preserve the displayed digits while resolving the supported DIRECT aliases."""
+    return re.sub(r"^(?:shot[-_ ]?|S|镜)(?=\d+$)", "", str(identifier), flags=re.I)
+
+
 def shots_of(timeline):
     return [{"id": m[1], "time": [float(m[2]), float(m[3])]} for m in SHOT.finditer(timeline)]
+
+
+def reversed_onsets(windows):
+    """Compare starts in locked order. Simultaneous starts and overlaps are valid."""
+    previous = None
+    for index, span in enumerate(windows):
+        if not isinstance(span, (list, tuple)) or len(span) != 2:
+            continue
+        if previous is not None and span[0] < previous:
+            yield index
+        previous = span[0]
 
 
 def align_split_dialogue(expected, actual):
@@ -207,7 +250,7 @@ def dialogue_records(text):
         if windows or (not natural and unit.strip()):
             group_time = None
         current_time = [float(windows[-1][1]), float(windows[-1][2])] if windows else group_time
-        matches = list(QUOTE.finditer(unit))
+        matches = list(QUOTE.finditer(unit if natural or canonical else mask_visual_quotes(unit)))
         if natural:
             raw = natural['text'].strip()
             quoted = QUOTE.match(raw)

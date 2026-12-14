@@ -7,6 +7,11 @@ import json
 import re
 from pathlib import Path
 
+if __package__:
+    from .direct_dialogue import HEADING
+else:
+    from direct_dialogue import HEADING
+
 
 _COVERAGE = json.loads((Path(__file__).resolve().parents[1] / "schemas/g7_coverage.json").read_text(encoding="utf-8"))
 DOMAIN_IDS = tuple(_COVERAGE["domain_ids"])
@@ -46,7 +51,8 @@ def _is_text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
-_LOCATOR_RE = re.compile(r"^(?P<id>[A-Za-z0-9_-]+)#L(?P<start>[1-9][0-9]*)(?:-L(?P<end>[1-9][0-9]*))?$")
+EVIDENCE_ID = re.compile(r"[\w-]+")
+_LOCATOR_RE = re.compile(r"^(?P<id>" + EVIDENCE_ID.pattern + r")#L(?P<start>[1-9][0-9]*)(?:-L(?P<end>[1-9][0-9]*))?$")
 _RANK = {"N/A": 0, "PASS": 1, "OPEN": 2, "REVIEW_REQUIRED": 3, "FAIL": 4}
 _ALWAYS_APPLICABLE = {"G7-01", "G7-02", "G7-05", "G7-11"}
 _GATE_EVIDENCE_REQUIREMENTS = _COVERAGE["external_gate_evidence_requirements"]
@@ -144,7 +150,8 @@ def _normalize_evidence_catalog(value) -> dict[str, dict]:
     for row in rows:
         _require(isinstance(row, dict), "g7_evidence_catalog_row_invalid")
         identifier = row.get("id")
-        _require(_is_text(identifier) and identifier not in catalog, "g7_evidence_catalog_duplicate_or_missing_id")
+        _require(_is_text(identifier) and EVIDENCE_ID.fullmatch(identifier) and identifier not in catalog,
+                 "g7_evidence_catalog_duplicate_or_missing_id")
         _require(_is_text(row.get("kind")) and _is_text(row.get("path")),
                  f"g7_evidence_catalog_identity_invalid:{identifier}")
         _require(isinstance(row.get("sha256"), str)
@@ -295,11 +302,12 @@ def validate_g7_response(
         _require(any(finding["severity"] == "ERROR" and "G7-12" in finding["domain_ids"]
                      for finding in findings), f"g7_failed_gate_without_issue:{gate_id}")
     for finding in failures:
-        linked_failure = any(domain_id in failed_domains for domain_id in finding["domain_ids"])
-        linked_failure = linked_failure or any(
-            (finding["shot_id"], domain_id) in failed_checks for domain_id in finding["domain_ids"]
-        )
-        linked_failure = linked_failure or ("G7-12" in finding["domain_ids"] and bool(failed_gates))
+        # A failure on a different shot cannot justify an ERROR on a passing shot.
+        if finding["section"] == "__GLOBAL__":
+            linked_failure = any(domain in failed_domains for domain in finding["domain_ids"])
+        else:
+            linked_failure = any((finding["shot_id"], domain) in failed_checks for domain in finding["domain_ids"])
+            linked_failure = linked_failure or ("G7-12" in finding["domain_ids"] and bool(failed_gates))
         _require(linked_failure, f"g7_error_without_failed_check:{finding['issue_id']}")
 
     covered_statuses = [coverage_by_id[domain_id] for domain_id in SHOT_DOMAIN_IDS]
@@ -349,6 +357,13 @@ def validate_findings(findings, clip_id, revision, candidate_text, expected_by_i
     issue_ids = set()
     severities = set()
     failures = []
+    candidate_lines = candidate_text.splitlines()
+    sections = []
+    section = None
+    for line in candidate_lines:
+        if heading := HEADING.match(line):
+            section = "参考素材" if heading[1] == "当前参考素材" else heading[1]
+        sections.append(section)
     for item in findings:
         _require(isinstance(item, dict) and set(item) == FINDING_KEYS, "g7_finding_shape")
         issue_id = item["issue_id"]
@@ -371,18 +386,14 @@ def validate_findings(findings, clip_id, revision, candidate_text, expected_by_i
         _require(location_match is not None, f"g7_finding_locator_invalid:{issue_id}")
         excerpt = item["candidate_excerpt"]
         _require(_is_text(excerpt) and excerpt in candidate_text, f"g7_finding_excerpt_unresolved:{issue_id}")
-        candidate_lines = candidate_text.splitlines()
         location_start = int(location_match.group(1))
         location_end = int(location_match.group(2) or location_start)
-        _require(location_end <= len(candidate_lines), f"g7_finding_locator_out_of_range:{issue_id}")
-        excerpt_lines = [index + 1 for index, line in enumerate(candidate_lines) if excerpt in line]
-        _require(any(location_start <= line <= location_end for line in excerpt_lines),
-                 f"g7_finding_locator_excerpt_mismatch:{issue_id}")
+        _require(location_start <= location_end <= len(candidate_lines), f"g7_finding_locator_out_of_range:{issue_id}")
+        hits = [i for i in range(location_start - 1, location_end) if excerpt in candidate_lines[i]]
+        _require(hits, f"g7_finding_locator_excerpt_mismatch:{issue_id}")
         if item["section"] != "__GLOBAL__":
-            section_present = f"【{item['section']}】" in candidate_text
-            if item["section"] == "参考素材":
-                section_present = section_present or "【当前参考素材】" in candidate_text
-            _require(section_present, f"g7_finding_section_unresolved:{issue_id}")
+            _require(any(sections[i] == item["section"] for i in hits),
+                     f"g7_finding_section_unresolved:{issue_id}")
             _require(isinstance(item["shot_id"], str) and item["shot_id"] in expected_by_id,
                      f"g7_finding_shot_unresolved:{issue_id}")
             window = item["time_window_s"]

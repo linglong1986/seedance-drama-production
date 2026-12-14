@@ -558,7 +558,12 @@
               "$ref": "#/$defs/value_status"
             },
             "duration": {
-              "$ref": "#/$defs/value_status"
+              "$ref": "#/$defs/value_status",
+              "properties": {
+                "value": {"type": ["number", "null"], "exclusiveMinimum": 0}
+              },
+              "if": {"properties": {"status": {"enum": ["CONFIRMED", "LOCKED"]}}},
+              "then": {"properties": {"value": {"type": "number"}}}
             },
             "resolution": {
               "$ref": "#/$defs/value_status"

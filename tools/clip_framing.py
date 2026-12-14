@@ -2,7 +2,7 @@
 import re
 from itertools import pairwise
 
-from direct_dialogue import QUOTE, sections_of
+from direct_dialogue import QUOTE, sections_of, shot_number
 
 
 SIZES = ("大远景", "远景", "大全景", "中全景", "全景", "中近景", "中景", "近景", "大特写", "特写")
@@ -46,7 +46,7 @@ def edge_sizes(data, text, *, compact=False):
     for side, position, label in (("first", 0, "起幅"), ("last", -1, "落幅")):
         shots = data.get("shots", [])
         shot = str(shots[position]["id"]) if shots else ""
-        number = re.sub(r"^(?:shot[-_ ]?|S|镜)(?=\d+$)", "", shot, flags=re.I)
+        number = shot_number(shot)
         lines = rows.get(number, [])
         line = lines[0] if len(lines) == 1 else ""
         marked = re.findall(r"(起幅|落幅)[：:为\s]*(" + SIZE.pattern + ")", line)

@@ -161,7 +161,7 @@ def assemble_revision(args):
         include(manual_path, manual_path.name, "g7_manual_input", "本轮复审输入")
         spec = stage / "spec.json"
         spec.write_text(json.dumps(dict(episode_id=episode, clip_ids=sorted(selected), episode_complete=True,
-                        review_scope=scope, text_only=not any(Path(f["source"]).suffix.lower() in pack.IMAGE_EXTENSIONS for f in files),
+                        review_scope=scope, text_only=not any(map(pack.media_kind, files)),
                         output_zip=str(zip_path), files=files)),
                         encoding="utf-8")
         return pack.export(spec)

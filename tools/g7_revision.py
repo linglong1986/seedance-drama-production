@@ -8,7 +8,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from direct_dialogue import NATURAL, QUOTE, TIME_WINDOW, align_split_dialogue, sections_of, voice_lines
+from direct_dialogue import (NATURAL, QUOTE, TIME_WINDOW, align_split_dialogue, mask_visual_quotes,
+                             sections_of, unrecognized_speech, voice_lines)
 from direct_performance import performance_changes
 import g7_review_pack
 
@@ -221,8 +222,10 @@ def timeline(text):
     for line_no, line in enumerate(body.splitlines(), parts[0].count("\n") + 1):
         # Scope this fast comparison to explicitly timed speech rows. Unknown
         # speech formats are reported with their line number for source review.
-        speech = re.search(r"[：:]\s*(?=[{｛“「『\"])|(?=[{｛])", line)
         natural = NATURAL.search(line)
+        if not natural:
+            line = mask_visual_quotes(line)
+        speech = re.search(r"[：:]\s*(?=[{｛“「『\"])|(?=[{｛])", line)
         prefix = line[:natural.start()] if natural else line[:speech.start()] if speech else line
         windows = list(TIME_WINDOW.finditer(prefix))
         if TIME_WINDOW.fullmatch(line.strip()):
@@ -232,6 +235,8 @@ def timeline(text):
             group_time = None
         current_time = [float(windows[-1][1]), float(windows[-1][2])] if windows else group_time
         if not speech:
+            if not natural and unrecognized_speech(line):
+                raise ValueError(f"unrecognised dialogue at line {line_no}: {line}")
             if natural:
                 if current_time is None or re.search(r"[「『“”」』\"{}｛｝]", natural["text"]):
                     raise ValueError(f"ambiguous dialogue at line {line_no}: {line}")
@@ -349,7 +354,7 @@ def revision_spec(root, index, revision, destination, scope=None, impact_clips=(
             raise ValueError(f"source outside delivery tree: {relative}")
         if any(part.endswith("_staging") or part == "__pycache__" for part in relative.parts):
             raise ValueError(f"select a curated delivery tree, found working files: {relative}")
-        if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".mp4", ".mov", ".wav", ".mp3"}:
+        if g7_review_pack.media_kind({"source": path}):
             raise ValueError(f"use an explicit media spec for {relative}")
         if top in g7_review_pack.METADATA_NAMES or top in {"PACK_TIMING.md", "SHA256SUMS_EXTERNAL.json"}:
             raise ValueError(f"found exporter metadata in frozen inputs: {relative}")

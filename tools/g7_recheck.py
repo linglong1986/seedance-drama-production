@@ -1,7 +1,6 @@
 """Recheck DIRECT revisions with only packaged inputs and current, explicit evidence."""
 import hashlib
 import json
-import re
 from pathlib import Path
 
 import direct_pipeline as direct
@@ -80,8 +79,6 @@ def revision_context(base, row, old, path, sha, args, stage, include):
     for owner, identifier, kind, filename in getattr(args, "gate_evidence", []):
         if owner != clip:
             continue
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", identifier):
-            raise ValueError("invalid evidence identifier: " + identifier)
         source = Path(filename).resolve()
         data["external_evidence"].append(dict(id=identifier, kind=kind, path=str(source), sha256=direct.digest(source)))
     external = runtime.load_external_evidence(root, data["external_evidence"])

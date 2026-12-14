@@ -10,10 +10,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import direct_pipeline as direct
+import g7_review_pack
 from clip_framing import conflicting_plan
 from creation_rules import select_rules
 from episode_rhythm import episode_report, read_plan
-from g7_validation import RECEIPT_VERSION, RESPONSE_COVERAGE_VERSION, validate_g7_response
+from g7_validation import EVIDENCE_ID, RECEIPT_VERSION, RESPONSE_COVERAGE_VERSION, validate_g7_response
 
 
 G7_SCHEMA = direct.load(direct.ROOT / "schemas/g7_response.schema.json")
@@ -179,7 +180,8 @@ def load_external_evidence(base, entries):
     for item in entries:
         if not isinstance(item, dict) or not {"id", "kind", "path", "sha256"} <= set(item):
             raise ValueError("external_evidence_shape_invalid")
-        if item["kind"] not in allowed_kinds or item["id"] in seen:
+        if (not isinstance(item["id"], str) or not EVIDENCE_ID.fullmatch(item["id"])
+                or item["kind"] not in allowed_kinds or item["id"] in seen):
             raise ValueError("external_evidence_id_or_kind_invalid")
         path = direct.resolve(base, item["path"])
         if not path.is_file() or direct.digest(path) != item["sha256"]:
@@ -514,6 +516,7 @@ def export_episode_review_package(args, directory, final_path, packet, candidate
         lock.execute("BEGIN IMMEDIATE")
         # Keep every returned path immutable, including runs in sibling registries.
         snapshot = {
+            "exporter": g7_review_pack.SCRIPT_VERSION,
             "clips": [[b["clip_id"], b["revision"], b["source_hash"],
                        [b["frozen_hashes"][name] for name in FROZEN_FILES]] for b in bundles],
             "excluded": [[r["clip"], r["revision"], r["result"]] for r in task_rows if r["state"] == "FAILED"],
@@ -525,7 +528,6 @@ def export_episode_review_package(args, directory, final_path, packet, candidate
 
 
 def _write_episode(episode_id, bundles, task_rows, episode_directory):
-    import g7_review_pack
     episode_directory.mkdir(parents=True, exist_ok=True)
     manual_input = episode_directory / "g7_input_manual.txt"
     manual_sections = [
@@ -673,7 +675,7 @@ def _write_episode(episode_id, bundles, task_rows, episode_directory):
         "episode_id": episode_id,
         "episode_complete": True,
         "clip_ids": [item["clip_id"] for item in bundles],
-        "text_only": not any(Path(item["source"]).suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".gif"} for item in files),
+        "text_only": not any(map(g7_review_pack.media_kind, files)),
         "files": files,
     })
     result = g7_review_pack.export(spec_path)

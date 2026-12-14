@@ -73,7 +73,7 @@ python tools/g7_review_pack.py package-spec.json
 
 首审、全审及定向复审报告在顶层填写收到的完整 ZIP 文件的 `zip_sha256`。包外校验单的 `zip.sha256` 可供对照。每条正式问题只填写在 `reviews[].response.findings`。
 
-每条文件记录提供可读 `source`、唯一相对 `archive_path`、用途 `purpose`、布尔值 `required` 和可选的 `kind`。`files` 中必须包含根目录 `g7_input_manual.txt`。正式执行词、锁稿、导演和表演依据、必要素材映射、历史问题与裁决、跨段接缝、版本绑定均按本次必要范围列入。图片按实际核验需要显式列出。纯文字包通过 `text_only: true` 明确声明实际图片绑定未验证。
+每条文件记录提供可读 `source`、唯一相对 `archive_path`、用途 `purpose`、布尔值 `required` 和可选的 `kind`。`files` 中必须包含根目录 `g7_input_manual.txt`。正式执行词、锁稿、导演和表演依据、必要素材映射、历史问题与裁决、跨段接缝、版本绑定均按本次必要范围列入。图片、音频、视频按实际核验需要显式列出。含媒体或标记为 `binary` 的附件时设置 `text_only: false`。仅含文字时可声明 `text_only: true`。审查入口列出随包提供的媒体，实际绑定仍需独立核验。
 
 导出器自动加入根目录完整 `G7审查writing-block.md`、六项同版哈希绑定维护规则、规则清单、覆盖矩阵、Reviewer 合同及两份 response schema。`schemas/g7_episode_response.schema.json` 用于整集响应，其中 `reviews[].response` 使用 `schemas/g7_response.schema.json`。每个 Clip 保留逐镜专业审核粒度。
 

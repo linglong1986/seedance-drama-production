@@ -6,7 +6,9 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from direct_dialogue import HEADINGS, NATURAL, QUOTE, TIME_WINDOW, VOICE_LINE, action_windows, sections_of, voice_contract, voice_lines, voice_metadata_fields
+from direct_dialogue import (HEADINGS, NATURAL, QUOTE, TIME_WINDOW, VOICE_LINE, action_windows,
+                             mask_visual_quotes, reversed_onsets, sections_of, unrecognized_speech,
+                             voice_contract, voice_lines, voice_metadata_fields)
 from clip_framing import SHOT_ROW, edge_sizes
 from direct_performance import trigger_review
 from direct_pipeline import action_time_errors, unapproved_angles, unbound_tags, check, digest, load, resolve, subtitle_policy_is_explicit, write
@@ -131,6 +133,7 @@ def inspect_pair(data, original, model):
     def track(text, source):
         shots, speech, visuals = [], [], {}
         current = None
+        speech_windows = []
         for row in rows(text):
             marker = SHOT_ROW.match(row)
             if marker:
@@ -164,6 +167,7 @@ def inspect_pair(data, original, model):
                     lo, hi = data["shots"][len(shots)-1]["time"]
                     if not lo <= float(span[1]) < hi:
                         errors.append("voice_starts_outside_shot:" + current)
+                    speech_windows.append((float(span[1]), float(span[2])))
                 speech.append((current, row))
             elif VOICE_LINE.match(row):
                 current = None
@@ -173,6 +177,8 @@ def inspect_pair(data, original, model):
                 # A reference sample's source interval is unrelated to the clip clock.
                 if not (not shots and data["assets"] and row in rows(parts["参考素材"])):
                     check_action(row, len(shots) - 1 if current else -1)
+        if any(reversed_onsets(speech_windows)):
+            errors.append("model_dialogue_onset_order_changed")
         missing = set(shots) - visuals.keys()
         if not source and missing:
             errors.append("missing_visual_row:" + ",".join(sorted(missing)))
@@ -216,20 +222,11 @@ def inspect_pair(data, original, model):
         if lines[:len(mapping)] != mapping or any(extra_binding.search(line) for line in lines[len(mapping):]):
             errors.append("model_asset_mapping_changed")
     prose = "\n".join(r for r in lines if not NATURAL.search(r))
-    extra_speech = re.compile(r'(?:台词|心声|旁白|说道?|问道?|答道?|喊道?|对白)\s*[：:]\s*\S')
-    spoken_quote = re.compile(
-        r"(?:台词|旁白|心声|对白|说(?:道|着)?|问(?:道)?|答(?:道)?|喊(?:道)?|低语|耳语|嘀咕|"
-        r"[（(](?:画内|画外|心声|旁白)[^）)]*[）)]|"
-        r"\b(?:says?|said|asks?|asked|replies|replied|whispers?|whispered|shouts?|shouted|dialogue|voiceover)\b)"
-        r"\s*[,，:：]?\s*[「『“‘\"'{｛]", re.I)
-    for line in prose.splitlines():
-        if VOICE_LINE.match(line):
-            continue
-        if (extra_speech.search(line) or spoken_quote.search(line)
-                or (TIME_WINDOW.search(line) and re.search(r'[：:]\s*[「『“"{｛]', line))):
-            errors.append("model_unrecognized_speech")
+    speech_prose = [mask_visual_quotes(line) for line in prose.splitlines() if not VOICE_LINE.match(line)]
+    if any(unrecognized_speech(line) for line in speech_prose):
+        errors.append("model_unrecognized_speech")
     spoken = {d["text"] for d in data["dialogue"]}
-    if any((m[1] or m[2]) in spoken for m in QUOTE.finditer(prose)):
+    if any((m[1] or m[2]) in spoken for line in speech_prose for m in QUOTE.finditer(line)):
         errors.append("model_repeats_quoted_speech")
     if unbound_tags(data["assets"], model):
         errors.append("model_asset_not_bound")

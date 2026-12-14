@@ -4,6 +4,7 @@ import json
 import sys
 import tempfile
 import unittest
+from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
@@ -58,6 +59,75 @@ class HandoffTests(unittest.TestCase):
                 self.assertEqual(packet["fov_semantic_requirements"][0]["mode"], mode)
             with self.assertRaisesRegex(ValueError, "unresolved_semantic_review"):
                 shot_ir_compiler.compile_packet(make_ir(Path(tmp), "INCOMPLETE"))
+
+    def test_duration_requires_positive_number_and_model_changes_require_approval(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(validator, "ROOT", Path(tmp)):
+            ir = make_ir(Path(tmp), "NUMERIC")
+            params = ir["model_constraints"]["api_parameters"]
+            for value in ("12", True, 0, -1, None):
+                params["duration"] = confirmed(value)
+                with self.subTest(duration=value):
+                    self.assertTrue(validator.validate(ir, True)["structural_errors"])
+            params["duration"] = confirmed(12)
+            self.assertIn("shot_duration_coverage_mismatch", validator.validate(ir, True)["semantic_errors"])
+            params["duration"] = confirmed(5)
+            params["ratio"] = confirmed("16:9")
+            ref = ir["source_refs"][0]
+            ref["approved_facts"]["/model_constraints"] = validator.digest(ir["model_constraints"])
+            path = Path(tmp) / ref["locator"]
+            path.write_text(json.dumps(dict(authorized_by="fixture", approved_facts=ref["approved_facts"])))
+            ref["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+            self.assertEqual(shot_ir_compiler.compile_packet(ir)["status"], "PENDING_INDEPENDENT_REVIEW")
+            params["ratio"]["value"] = "9:16"
+            with self.assertRaisesRegex(ValueError, "fact_not_approved:/model_constraints"):
+                shot_ir_compiler.compile_packet(ir)
+
+    def test_fov_evidence_is_bound_to_primary_clip_and_design(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(validator, "ROOT", Path(tmp)):
+            root = Path(tmp)
+            ir = make_ir(root, "NUMERIC")
+            packet = shot_ir_compiler.compile_packet(ir)
+            prompt = root / "prompt.txt"
+            prompt.write_text("【光学与景别】镜01，FOV 47°。", encoding="utf-8")
+
+            def save(name, data):
+                path = root / name
+                path.write_text(json.dumps(data), encoding="utf-8")
+                return path
+
+            def compare(compiled=packet, segment=47, version=47, owner="E01-01",
+                        design=ir, movement=False, **bindings):
+                segments = [dict(fov=segment), dict(fov=29 if movement else segment, explicit_cut=movement)]
+                continuity = dict(shot_fov_refs=[dict(shot_id="shot-01", segments=segments)])
+                versions = [save(r, dict(clip_id=owner, revision=r, shots=[dict(shot_id="shot-01", fov=version)]))
+                            for r in ("R0", "R1")]
+                versions.append(save("other", dict(clip_id="E01-02", revision="R1",
+                                                   shots=[dict(shot_id="shot-02", fov=29)])))
+                return compare_fov_files(save("ir", ir), save("packet", compiled), save("design", design),
+                                         prompt, [save("segments", continuity)], versions, **bindings)
+
+            self.assertEqual(compare()["status"], "PASS")
+            self.assertEqual(compare(movement=True)["status"], "PASS")
+            self.assertEqual(compare(expected_clip_id="E01-01", expected_shot_numbers=["01"])["status"], "PASS")
+            self.assertEqual(compare(owner="E99-01")["status"], "OPEN")
+            for field in ("clip_id", "input_canonical_sha256", "design_sha256", "focus", "depth_of_field"):
+                changed = deepcopy(packet)
+                if field == "design_sha256":
+                    changed["fov_semantic_requirements"][0][field] = "0" * 64
+                elif field in ("focus", "depth_of_field"):
+                    changed["normalized_shot_ir"]["shots"][0][field] = "门口"
+                else:
+                    changed[field] = "E99-01" if field == "clip_id" else "0" * 64
+                with self.subTest(field=field):
+                    outcome = compare(compiled=changed)
+                    self.assertEqual(outcome["status"], "FAIL")
+                    if field in ("focus", "depth_of_field"):
+                        self.assertTrue(any(field in row["detail"] for row in outcome["checks"]))
+            for overrides in (dict(segment=29), dict(version=29), dict(expected_clip_id="E99-01"),
+                              dict(expected_shot_numbers=["01", "02"]),
+                              dict(design={"shots": [dict(ir["shots"][0], focus="门口")]})):
+                with self.subTest(inputs=overrides):
+                    self.assertEqual(compare(**overrides)["status"], "FAIL")
 
     def test_empty_ir_and_inline_shots(self):
         with tempfile.TemporaryDirectory() as tmp:

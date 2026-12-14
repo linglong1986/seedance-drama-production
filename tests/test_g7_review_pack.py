@@ -49,6 +49,23 @@ class ReviewPackExportTests(unittest.TestCase):
         }, ensure_ascii=False), encoding="utf-8")
         return spec_path
 
+    def test_video_attachment_rejects_text_only_and_is_listed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            target = root / "E99_G7_轻量独立审查包.zip"
+            source = root / "sample.MP4"
+            source.write_bytes(b"attachment for testing the export label")
+            files = [dict(source=str(source), archive_path="依据/sample.MP4", purpose="回片", required=True,
+                          kind="attachment")]
+            with self.assertRaisesRegex(ValueError, "text_only_spec_contains_video"):
+                g7_review_pack.load_spec(self.make_spec(root, target, files))
+            g7_review_pack.export(self.make_spec(root, target, files, text_only=False))
+            with zipfile.ZipFile(target) as archive:
+                entry = archive.read("00_审查入口.md").decode()
+                self.assertIn("视频", entry)
+                self.assertIn("依据/sample.MP4", entry)
+                self.assertNotIn("纯文字审查包", entry)
+
     def test_manual_alone_is_not_a_frozen_candidate(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

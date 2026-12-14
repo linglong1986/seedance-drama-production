@@ -5,7 +5,7 @@ from difflib import unified_diff
 
 from clip_framing import SHOT_ROW
 from direct_dialogue import (CANONICAL, HEADING, NATURAL, QUOTE, SHOT, TIME_WINDOW,
-                             align_split_dialogue, dialogue_records, sections_of, time_window)
+                             align_split_dialogue, dialogue_records, sections_of, shot_number, time_window)
 
 
 def design_notice(data):
@@ -148,8 +148,7 @@ def trigger_review(data, text, *, compact=False):
         if (pos <= len(speech_lines) and actual.get("time") and actual["text"] == event["text"]
                 and actual["speaker"] == event["speaker"]):
             ends[event["id"]] = (speech_lines[pos-1], actual["time"][1])
-    ids = {s["id"]: re.sub(r"^(?:shot[-_ ]?|S|镜)(?=\d+$)", "", str(s["id"]), flags=re.I)
-           for s in data["shots"]}
+    ids = {s["id"]: shot_number(s["id"]) for s in data["shots"]}
     review = []
     for rule in triggers:
         if not isinstance(rule, dict) or not all(isinstance(rule.get(k), str) and rule[k].strip()

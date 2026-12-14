@@ -406,7 +406,7 @@ def _validate(data: dict, production_entry: bool = False) -> dict:
                     semantic.append("test_provenance_cannot_be_production")
             except (OSError, ValueError, TypeError, KeyError):
                 semantic.append(f"source_evidence_unverified:{source['id']}")
-        for section in ("project", "story_contract", "characters", "assets", "scene", "shots", "actions", "acting", "dialogue_ledger", "audio", "continuity", "props", "prop_states", "timeline", "clip_policies", "director_locks") + (("voice_bindings",) if "voice_bindings" in data else ()):
+        for section in ("project", "story_contract", "characters", "assets", "scene", "shots", "actions", "acting", "dialogue_ledger", "audio", "continuity", "props", "prop_states", "timeline", "clip_policies", "model_constraints", "director_locks") + (("voice_bindings",) if "voice_bindings" in data else ()):
             if not approved_path(data, "/" + section):
                 semantic.append(f"fact_not_approved:/{section}")
         for index, lock in enumerate(data["director_locks"]):

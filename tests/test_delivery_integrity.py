@@ -4,6 +4,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import wave
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -57,6 +58,60 @@ class DeliveryTests(unittest.TestCase):
                                        parallel=1, timeout=1, codex="unused")
                 result = runtime.run_direct(args)
         return result, launch, args
+
+    def test_window_dialogue_preserves_onset_order_but_allows_overlaps(self):
+        path, data, text = self.example("E02-01")
+        model = (path.parent / "model_prompt.txt").read_text(encoding="utf-8")
+        for row in data["dialogue"]:
+            row.update(time_mode="window", time=[0, 8])
+        direct.write(path, data)
+        for onset in (2, 3):
+            overlap = text.replace("5–6秒 林夏", f"{onset}–6秒 林夏")
+            (path.parent / data["final"]).write_text(overlap, encoding="utf-8")
+            self.assertFalse(direct.check(path)["errors"])
+            self.assertFalse(model_prompt.inspect_pair(
+                data, overlap, model.replace("5–6秒 林夏", f"{onset}–6秒 林夏"))["errors"])
+
+        def reverse(body):
+            return body.replace("2–4秒 周远", "5–6秒 周远").replace("5–6秒 林夏", "2–4秒 林夏")
+
+        self.assertIn("model_dialogue_onset_order_changed",
+                      model_prompt.inspect_pair(data, reverse(text), reverse(model))["errors"])
+        data["final"] = "freeze.txt"
+        result, _, _ = self.freeze([(path, data, reverse(text), reverse(model))])
+        self.assertEqual(result["state"], "FAILED")
+        self.assertIn("dialogue_onset_order_changed", {e["code"] for e in direct.check(path)["errors"]})
+        self.assertFalse(list(self.root.rglob("*.zip")))
+
+    def test_duplicate_shot_aliases_fail_before_launch(self):
+        path, data, text = self.example("E04-01")
+        data["shots"][1]["id"] = "S01"
+        result, launch, _ = self.freeze([(path, data, text.replace("镜02，", "镜01，"), None)])
+        self.assertEqual(result["state"], "FAILED")
+        self.assertIn("shot_coverage_or_duplicate_id", result["error"])
+        launch.assert_not_called()
+        for alias in ("镜01", "shot_1", "01", "s001"):
+            data["shots"][1]["id"] = alias
+            with self.subTest(alias=alias), self.assertRaisesRegex(ValueError, "shot_coverage_or_duplicate_id"):
+                direct.validate_manifest(data)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "typed audio requires FFmpeg")
+    def test_audio_without_images_is_not_a_text_only_package(self):
+        path, data, text = self.example("E04-01")
+        audio = path.parent / "room.bin"
+        with wave.open(str(audio), "wb") as stream:
+            stream.setnchannels(1)
+            stream.setsampwidth(2)
+            stream.setframerate(8000)
+            stream.writeframes(bytes(16000))
+        data["external_evidence"] = [dict(id="底噪", kind="audio", path=audio.name, sha256=direct.digest(audio))]
+        result, _, _ = self.freeze([(path, data, text, None)])
+        self.assertEqual(result["state"], "AWAITING_EXTERNAL_G7", result)
+        with zipfile.ZipFile(result["g7_review_package"]["path"]) as archive:
+            entry = archive.read("00_审查入口.md").decode()
+            self.assertIn("音频", entry)
+            self.assertIn("room.bin", entry)
+            self.assertNotIn("纯文字审查包", entry)
 
     def test_extra_speech_time_and_overlay_block_copy_ready_text_only(self):
         path, data, text = self.example("E04-01")

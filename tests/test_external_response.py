@@ -67,6 +67,33 @@ class ExternalResponseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pass_without_source"):
             self.prepare()
 
+    def test_error_must_match_actual_section_and_failed_shot_check(self):
+        self.freeze()
+        lines = (self.root / "final.txt").read_text(encoding="utf-8").splitlines()
+        line = next(i for i, text in enumerate(lines, 1) if "室内底噪" in text)
+        response = self.aggregate["reviews"][0]["response"]
+        self.aggregate["decision"] = response["decision"] = "FAIL"
+        domain = response["coverage"][7]
+        shot = response["shot_checks"][0]["checks"][7]
+        domain["status"] = shot["status"] = "FAIL"
+        issue = dict(issue_id="G7-I-1", revision="R1", clip_id="E01-01", severity="ERROR",
+                     domain_ids=["G7-08"], shot_id="shot-01", time_window_s=[0, 5], section="声音",
+                     candidate_locator=f"L{line}", candidate_excerpt="室内底噪", rule_refs=domain["rule_refs"],
+                     source_refs=["SOURCE-01#L1"], message="复核室内底噪", minimum_fix_target="按源材料核对",
+                     allowed_scope="本镜声音", related_impact=["对白清晰度"], regression_checks=["保留固定音色"],
+                     status="OPEN", review_level="SCOPED_G7")
+        response["findings"] = [issue]
+        self.assertEqual(self.prepare(), "FULL_CROSS_CHECKED")
+        issue["section"] = "光线"
+        with self.assertRaisesRegex(ValueError, "g7_finding_section_unresolved"):
+            self.prepare()
+        issue["section"] = "声音"
+        shot["status"] = "PASS"
+        with self.assertRaisesRegex(ValueError, "g7_error_without_failed_check"):
+            self.prepare()
+        issue.update(section="__GLOBAL__", shot_id=None, time_window_s=None)
+        self.assertEqual(self.prepare(), "FULL_CROSS_CHECKED")
+
     def test_binding_covers_more_than_candidate_text(self):
         self.freeze()
         self.assertEqual(self.prepare(), "FULL_CROSS_CHECKED")

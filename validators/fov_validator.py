@@ -70,9 +70,37 @@ def classify_shot(shot):
         return {"mode":"TEXTUAL","status":"REVIEW_REQUIRED","reason":"independent_g7_semantic_review_required"}
     return {"mode":"INCOMPLETE","status":"REVIEW_REQUIRED","reason":"fov_and_complete_text_camera_design_missing"}
 
+DESIGN_FIELDS = ("fov", "camera", "framing", "fov_rationale", "text_camera_design", "focus", "depth_of_field")
+
+
 def design_digest(shot):
-    selected={key:shot.get(key) for key in ("fov","camera","framing","fov_rationale","text_camera_design","focus","depth_of_field")}
-    return canonical_hash(selected)
+    return canonical_hash({key: shot.get(key) for key in DESIGN_FIELDS})
+
+
+def _angle(shot):
+    """Manifests may store a number directly or a Shot IR value/status object."""
+    def value(field):
+        return field.get("value") if isinstance(field, dict) else field
+    angle = value(shot.get("fov"))
+    camera = shot.get("camera")
+    if angle is None and isinstance(camera, dict):
+        angle = value(camera.get("fov"))
+    return angle
+
+
+def _approved_angle(value):
+    return isinstance(value, (int, float)) and value in APPROVED_FOV
+
+
+def _prompt_key(identifier):
+    match = re.fullmatch(r"(?:shot[-_ ]?|S|镜)?(\d+)", identifier, re.I)
+    return "shot-" + match[1] if match else identifier.lower().replace("_", "-")
+
+
+def _project_clip(data):
+    project = data.get("project")
+    return project.get("clip_id") if isinstance(project, dict) else None
+
 
 def g7_decision(packet, review, report_bytes=None, process_evidence=None):
     """Verify detached G7 report and process receipt before semantic PASS."""
@@ -99,7 +127,7 @@ def g7_decision(packet, review, report_bytes=None, process_evidence=None):
     return results
 
 def compare_fov_files(shot_ir_path, compiler_packet_path, design_path=None, prompt_path=None,
-                      continuity_paths=(), version_manifest_paths=()):
+                      continuity_paths=(), version_manifest_paths=(), *, expected_clip_id=None, expected_shot_numbers=None):
     """Compare actual JSON/text files. Missing evidence is OPEN; never infer conflict-free status."""
     result={"status":"PASS","checks":[]}
     def check(name,status,detail):
@@ -122,41 +150,82 @@ def compare_fov_files(shot_ir_path, compiler_packet_path, design_path=None, prom
     if not valid_shots(ir):
         check("IR_vs_compiler_packet", "FAIL", "Missing, empty or ambiguous Shot IR")
         return result
-    shot_ids = {s["shot_id"] for s in ir["shots"]}
-    packet_ir=packet.get("normalized_shot_ir") if isinstance(packet, dict) else None
-    if not isinstance(packet_ir,dict):
-        check("IR_vs_compiler_packet","OPEN","Compiler packet has no normalized_shot_ir")
+    ir_shots = {s["shot_id"]: s for s in ir["shots"]}
+    shot_ids = set(ir_shots)
+    if expected_shot_numbers is not None:
+        expected = {"shot-" + number for number in expected_shot_numbers}
+        if len(shot_ids) != len(expected) or {_prompt_key(s) for s in shot_ids} != expected:
+            check("IR_identity", "FAIL", "Shot IR does not cover the DIRECT shots")
+    clip_id = _project_clip(ir) or ir.get("clip_id")
+    if not isinstance(clip_id, str) or not clip_id.strip():
+        check("IR_identity", "OPEN", "Missing Shot IR clip ID")
+        clip_id = expected_clip_id
+    if expected_clip_id and expected_clip_id != clip_id:
+        check("IR_identity", "FAIL", "Shot IR belongs to a different DIRECT clip")
+
+    def check_clip(name, data):
+        for value in (data.get("clip_id"), _project_clip(data)):
+            if clip_id and value is not None and value != clip_id:
+                check(name, "FAIL", f"Expected clip {clip_id}, found {value}")
+
+    check_clip("IR_identity", ir)
+    packet = packet if isinstance(packet, dict) else {}
+    packet_ir = packet.get("normalized_shot_ir")
+    name = "IR_vs_compiler_packet"
+    check_clip(name, packet)
+    if not isinstance(packet_ir, dict):
+        check(name, "OPEN", "Compiler packet has no normalized_shot_ir")
     elif not valid_shots(packet_ir) or {s["shot_id"] for s in packet_ir["shots"]} != shot_ids:
-        check("IR_vs_compiler_packet", "FAIL", "Compiled shot IDs do not match Shot IR")
+        check(name, "FAIL", "Compiled shot IDs do not match Shot IR")
     else:
-        ir_shots={s.get("shot_id"):s for s in ir.get("shots",[])}
-        packet_shots={s.get("shot_id"):s for s in packet_ir.get("shots",[])}
-        for shot_id,source_shot in ir_shots.items():
-            compiled=packet_shots.get(shot_id)
-            if compiled is None:
-                check("IR_vs_compiler_packet","FAIL",f"Missing compiled shot {shot_id}")
-                continue
-            for field in ("fov","camera","framing","fov_rationale","text_camera_design"):
-                if source_shot.get(field)!=compiled.get(field):
-                    check("IR_vs_compiler_packet","FAIL",f"{shot_id} field {field} differs")
-        if result["status"]!="FAIL":
-            check("IR_vs_compiler_packet","PASS","Actual IR FOV and design fields match Compiler packet")
+        check_clip(name, packet_ir)
+        if not packet.get("clip_id") or not _project_clip(packet_ir):
+            check(name, "OPEN", "Incomplete compiler clip identity")
+        digest = packet.get("input_canonical_sha256")
+        if not digest:
+            check(name, "OPEN", "Missing compiler input digest")
+        elif digest != canonical_hash(ir) or digest != canonical_hash(packet_ir):
+            check(name, "FAIL", "Compiler input digest does not bind both IR records")
+        for compiled in packet_ir["shots"]:
+            shot_id = compiled["shot_id"]
+            for field in DESIGN_FIELDS:
+                if ir_shots[shot_id].get(field) != compiled.get(field):
+                    check(name, "FAIL", f"{shot_id} field {field} differs")
+        requirements = packet.get("fov_semantic_requirements")
+        if requirements is None:
+            check(name, "OPEN", "Missing compiler design digests")
+        elif not valid_shots({"shots": requirements}) or {r["shot_id"] for r in requirements} != shot_ids:
+            check(name, "FAIL", "Compiler design shot IDs do not match Shot IR")
+        else:
+            for row in requirements:
+                shot_id = row["shot_id"]
+                if row.get("design_sha256") != design_digest(ir_shots[shot_id]):
+                    check(name, "FAIL", f"{shot_id} design digest differs")
+        if not any(c["check"] == name for c in result["checks"]):
+            check(name, "PASS", "Compiler identities, input digest and shot designs match Shot IR")
     if design_path:
         try:
             with open(design_path,"r",encoding="utf-8-sig") as stream: design=json.load(stream)
             if not valid_shots(design):
                 raise ValueError("Missing or ambiguous design shots")
-            by_id={row.get("shot_id"):row for row in design.get("shots",[])}
-            for shot_id,source_shot in {s.get("shot_id"):s for s in ir.get("shots",[])}.items():
-                row=by_id.get(shot_id)
-                if row is None:
-                    check("IR_vs_design_sidecar","FAIL",f"Missing design for {shot_id}")
+            name = "IR_vs_design_sidecar"
+            check_clip(name, design)
+            if {row["shot_id"] for row in design["shots"]} != shot_ids:
+                check(name, "FAIL", "Design shot IDs do not match Shot IR")
+            for row in design["shots"]:
+                shot_id = row["shot_id"]
+                if shot_id not in ir_shots:
                     continue
-                for field in ("fov","text_camera_design"):
-                    if row.get(field)!=source_shot.get(field):
-                        check("IR_vs_design_sidecar","FAIL",f"{shot_id} {field} differs")
-            if result["status"]!="FAIL":
-                check("IR_vs_design_sidecar","PASS","Actual design sidecar matches Shot IR")
+                source_shot = ir_shots[shot_id]
+                for field in DESIGN_FIELDS:
+                    if field not in row and field not in ("fov", "text_camera_design"):
+                        continue
+                    if row.get(field) != source_shot.get(field):
+                        check(name, "FAIL", f"{shot_id} {field} differs")
+                if "design_sha256" in row and row["design_sha256"] != design_digest(source_shot):
+                    check(name, "FAIL", f"{shot_id} design digest differs")
+            if not any(c["check"] == name for c in result["checks"]):
+                check(name, "PASS", "Actual design sidecar matches Shot IR")
         except (OSError,ValueError,TypeError) as exc:
             check("IR_vs_design_sidecar","OPEN",str(exc))
     else:
@@ -167,19 +236,12 @@ def compare_fov_files(shot_ir_path, compiler_packet_path, design_path=None, prom
             found = prompt_shot_blocks(prompt)
             for source_shot in ir.get("shots",[]):
                 shot_id=source_shot.get("shot_id","")
-                block=found.get(shot_id.lower().replace("_","-"))
-                if block is None and re.fullmatch(r"(?:S|镜)?\d+", shot_id, re.I):
-                    block = found.get("shot-" + re.search(r"\d+", shot_id)[0])
+                block = found.get(_prompt_key(shot_id))
                 angles = {float(a or b) for a, b in ANGLE.findall(block or "")}
-                source_fov=source_shot.get("fov",{})
-                value=source_fov.get("value") if isinstance(source_fov,dict) else source_fov
-                if value is None:
-                    camera = source_shot.get("camera") or {}
-                    field = camera.get("fov") if isinstance(camera, dict) else None
-                    value = field.get("value") if isinstance(field, dict) else field
+                value = _angle(source_shot)
                 if block is None:
                     check("Shot_IR_vs_final_prompt","OPEN",f"Prompt has no explicit parseable block for {shot_id}")
-                elif value is not None and (value not in APPROVED_FOV or angles != {value}):
+                elif value is not None and (not _approved_angle(value) or angles != {value}):
                     check("Shot_IR_vs_final_prompt","FAIL",f"{shot_id} expected FOV {value}, read {sorted(angles)}")
                 elif value is None and angles:
                     check("Shot_IR_vs_final_prompt","FAIL",f"{shot_id} prompt adds an unapproved numeric FOV")
@@ -192,19 +254,31 @@ def compare_fov_files(shot_ir_path, compiler_packet_path, design_path=None, prom
     for path in continuity_paths:
         try:
             with open(path,"r",encoding="utf-8-sig") as stream: continuity=json.load(stream)
-            refs=continuity.get("shot_fov_refs",[])
+            if not isinstance(continuity, dict):
+                raise ValueError("Invalid continuity manifest")
+            check_clip("continuous_shot_segments", continuity)
+            refs = continuity.get("shot_fov_refs", [])
+            if not isinstance(refs, list) or not all(isinstance(row, dict) for row in refs):
+                raise ValueError("Invalid segment rows")
             if not refs: check("continuous_shot_segments","OPEN",f"No segment FOV rows in {path}")
             for row in refs:
-                if row.get("shot_id") not in shot_ids:
+                if not isinstance(row.get("shot_id"), str) or row["shot_id"] not in shot_ids:
                     check("continuous_shot_segments", "FAIL", f"Unknown shot in {path}")
                     continue
-                segments=row.get("segments",[])
-                values=[segment.get("fov") for segment in segments]
-                if any(value not in APPROVED_FOV for value in values):
+                shot_id = row["shot_id"]
+                segments = row.get("segments", [])
+                if not isinstance(segments, list) or not all(isinstance(s, dict) for s in segments):
+                    raise ValueError(f"Invalid segments for {shot_id}")
+                values = [_angle(segment) for segment in segments]
+                if values and values[0] is not None and values[0] != _angle(ir_shots[shot_id]):
+                    check("continuous_shot_segments", "FAIL", f"{shot_id} initial FOV differs from Shot IR in {path}")
+                    continue
+                if any(not _approved_angle(value) for value in values):
                     check("continuous_shot_segments", "OPEN", f"Missing or invalid segment angles in {path}")
                     continue
-                changes=[i for i in range(1,len(segments)) if values[i]!=values[i-1]
-                         and not segments[i].get("explicit_cut") and not segments[i].get("intentional_camera_movement")]
+                changes = [i for i in range(1, len(segments)) if values[i] != values[i-1]
+                           and segments[i].get("explicit_cut") is not True
+                           and segments[i].get("intentional_camera_movement") is not True]
                 if changes: check("continuous_shot_segments","FAIL",f"{row.get('shot_id')} changes FOV without cut/movement in {path}")
                 elif len(segments)<2: check("continuous_shot_segments","OPEN",f"{row.get('shot_id')} lacks multiple segments in {path}")
                 else: check("continuous_shot_segments","PASS",f"Read actual segments for {row.get('shot_id')} in {path}")
@@ -217,35 +291,47 @@ def compare_fov_files(shot_ir_path, compiler_packet_path, design_path=None, prom
         try:
             with open(path,"r",encoding="utf-8-sig") as stream:
                 manifest = json.load(stream)
-            if not valid_shots(manifest) or not manifest.get("clip_id"):
+            if not valid_shots(manifest) or not isinstance(manifest.get("clip_id"), str) or not manifest["clip_id"].strip():
                 raise ValueError("No versioned shot records")
             manifests.append((path, manifest))
         except (OSError,ValueError,TypeError) as exc: check("version_manifest","OPEN",f"{path}: {exc}")
-    seen={}
-    for path,manifest in manifests:
-        clip=manifest.get("clip_id"); revision=manifest.get("revision")
-        for row in manifest.get("shots",[]):
-            key=(clip,row.get("shot_id"))
-            val=row.get("fov")
-            if key in seen and seen[key][0]!=val:
-                check("same_clip_versions","FAIL",f"{key} FOV changed between {seen[key][1]} and {path}")
-            else: seen[key]=(val,path)
-    revisions = {}
-    for _, manifest in manifests:
-        if manifest.get("revision"):
-            revisions.setdefault(manifest["clip_id"], set()).add(manifest["revision"])
-    if not any(len(rows) >= 2 for rows in revisions.values()):
-        check("same_clip_versions","OPEN","Need two revisions of the same Clip")
-    owners={}
-    for path,manifest in manifests:
-        for row in manifest.get("shots",[]):
-            origin=row.get("canonical_shot_id",row.get("shot_id"))
-            key=origin
-            prior=owners.get(key)
-            if prior and prior[0]!=manifest.get("clip_id") and (prior[1]!=row.get("fov") or prior[2]!=row.get("source_sha256")):
-                check("cross_clip_shot_reuse","FAIL",f"Conflicting cross-Clip reuse for canonical shot {key}")
+    seen = {}
+    revisions = set()
+    for path, manifest in manifests:
+        clip, revision = manifest["clip_id"], manifest.get("revision")
+        if clip == clip_id:
+            if {s["shot_id"] for s in manifest["shots"]} != shot_ids:
+                check("same_clip_versions", "FAIL", f"Version shot IDs differ from Shot IR in {path}")
+            if isinstance(revision, str) and revision.strip():
+                revisions.add(revision)
             else:
-                owners[key]=(manifest.get("clip_id"),row.get("fov"),row.get("source_sha256"),path)
+                check("same_clip_versions", "OPEN", f"Missing revision in {path}")
+        for row in manifest["shots"]:
+            key = clip, row["shot_id"]
+            val = _angle(row)
+            if val is None:
+                check("version_manifest", "OPEN", f"Missing FOV for {key} in {path}")
+            elif clip == clip_id and row["shot_id"] in ir_shots and val != _angle(ir_shots[row["shot_id"]]):
+                check("same_clip_versions", "FAIL", f"{key} FOV differs from Shot IR in {path}")
+            if key in seen and seen[key][0] != val:
+                check("same_clip_versions", "FAIL", f"{key} FOV changed between {seen[key][1]} and {path}")
+            else:
+                seen[key] = (val, path)
+    if len(revisions) < 2:
+        check("same_clip_versions", "OPEN", "Need two revisions of the Shot IR clip")
+    owners = {}
+    for _, manifest in manifests:
+        for row in manifest["shots"]:
+            key = row.get("canonical_shot_id", row["shot_id"])
+            if not isinstance(key, str) or not key.strip():
+                check("cross_clip_shot_reuse", "OPEN", "Missing canonical shot ID")
+                continue
+            prior = owners.get(key)
+            fingerprint = (_angle(row), row.get("source_sha256"))
+            if prior and prior[0] != manifest["clip_id"] and prior[1] != fingerprint:
+                check("cross_clip_shot_reuse", "FAIL", f"Conflicting cross-Clip reuse for canonical shot {key}")
+            else:
+                owners[key] = (manifest["clip_id"], fingerprint)
     if len({m.get("clip_id") for _,m in manifests})<2:
         check("cross_clip_shot_reuse","OPEN","Need manifests for at least two actual Clips")
     return result

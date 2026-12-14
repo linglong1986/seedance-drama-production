@@ -24,8 +24,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
-IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
-SCRIPT_VERSION = "g7-review-pack-export-v1.6"
+MEDIA_EXTENSIONS = {
+    "image": {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff"},
+    "audio": {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".aiff", ".opus"},
+    "video": {".mp4", ".mov", ".webm", ".mkv", ".avi", ".mpeg", ".mpg", ".m4v", ".ts", ".flv"},
+}
+SCRIPT_VERSION = "g7-review-pack-export-v1.7"
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 METADATA_NAMES = {
     "00_审查入口.md",
@@ -55,6 +59,19 @@ def crc32(path: Path) -> int:
     return value & 0xFFFFFFFF
 
 
+def media_kind(item):
+    """Use typed evidence even when stored as .bin. Also recognize ordinary attachments."""
+    kind = str(item.get("kind", "")).strip()
+    if kind in MEDIA_EXTENSIONS:
+        return kind
+    for field in ("source", "source_path", "archive_path"):
+        suffix = Path(str(item.get(field, ""))).suffix.lower()
+        for media, extensions in MEDIA_EXTENSIONS.items():
+            if suffix in extensions:
+                return media
+    return "binary" if kind == "binary" else None
+
+
 def load_spec(path: Path) -> dict:
     spec = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(spec, dict) or not isinstance(spec.get("files"), list):
@@ -82,12 +99,10 @@ def load_spec(path: Path) -> dict:
     supplied_writing_block = Path(spec.get("writing_block", canonical_writing_block)).expanduser().resolve()
     if not supplied_writing_block.is_file() or sha256(supplied_writing_block) != sha256(canonical_writing_block):
         raise ValueError("writing_block_must_match_candidate_contract")
-    if spec.get("text_only") and any(
-        isinstance(item, dict)
-        and Path(str(item.get("source", ""))).suffix.lower() in IMAGE_EXTENSIONS
-        for item in spec["files"]
-    ):
-        raise ValueError("text_only_spec_contains_image")
+    if spec.get("text_only"):
+        for item in spec["files"]:
+            if isinstance(item, dict) and (media := media_kind(item)):
+                raise ValueError("text_only_spec_contains_" + media)
     spec["writing_block"] = str(canonical_writing_block)
     return spec
 
@@ -121,7 +136,7 @@ def build_records(spec: dict) -> list[dict]:
         if not isinstance(required, bool):
             raise ValueError(f"required_boolean_required:{archive_path}")
         kind = str(raw.get("kind", "source")).strip() or "source"
-        image = source.suffix.lower() in IMAGE_EXTENSIONS
+        image = media_kind(raw) == "image"
         source_hash = sha256(source)
         if raw.get("sha256", source_hash) != source_hash:
             raise ValueError("frozen_input_changed: " + archive_path)
@@ -187,8 +202,10 @@ def build_bound_records() -> list[dict]:
 
 
 def write_entry(path: Path, spec: dict, records: list[dict]) -> None:
-    images = [item["archive_path"] for item in records if item["image_included"]]
-    text_only = bool(spec.get("text_only", False))
+    attachments = {}
+    for item in records:
+        if media := media_kind(item):
+            attachments.setdefault(media, []).append(item["archive_path"])
     scoped = spec.get("review_scope") == "SCOPED_G7"
     lines = [
         "# 00｜审查入口",
@@ -205,7 +222,7 @@ def write_entry(path: Path, spec: dict, records: list[dict]) -> None:
         "- 历史裁决仅作为历史资料，不替代本次 G7 裁决。",
         "- SHA256SUMS.txt 与 ZIP CRC 核验由导出程序生成，供复核文件完整性。",
         "",
-        "## 图片状态",
+        "## 媒体状态",
         "",
     ]
     if spec.get("episode_id"):
@@ -214,11 +231,16 @@ def write_entry(path: Path, spec: dict, records: list[dict]) -> None:
             f"- 包内冻结 Clip：{', '.join(spec.get('clip_ids', []))}。",
             "",
         ])
-    if text_only or not images:
+    if not attachments:
         lines.append("- 本包为纯文字审查包，实际图片绑定未验证。")
     else:
-        lines.append("- 本包包含下列按素材映射实际需要核验的图片，但图片绑定仍等待本次独立 G7 验证。")
-        lines.extend(f"  - `{name}`" for name in images)
+        for media, label in (("image", "图片"), ("audio", "音频"), ("video", "视频"), ("binary", "其他二进制材料")):
+            names = attachments.get(media, [])
+            if names:
+                lines.append(f"- 本包包含以下{label}，绑定仍等待本次独立 G7 验证。")
+                lines.extend(f"  - `{name}`" for name in names)
+            elif media == "image":
+                lines.append("- 本包未提供图片，实际图片绑定未验证。")
     lines.extend([
         "",
         "## 审查范围",
