@@ -4,7 +4,7 @@ import os
 import re
 
 from asset_library import (FORMAT, MASTER, GRID, PANEL, GRIDS, ROLES, TYPES, approved, fingerprint,
-                           nonempty, require, read, sha)
+                           nonempty, require, read, sha, strings)
 
 SNAPSHOT = "seedance-clip/1"
 MASTER_TERMS = re.compile(r"大头照母图|(?:人物|角色|人脸|定妆|头像|身份)母图|母图(?:参考|素材)|(?:引用|上传|绑定|使用)母图|(?:大头照|母图)[：:]|"
@@ -35,6 +35,26 @@ def private_fields(value, *, root=True):
             private_fields(item, root=False)
 
 
+def without_dialogue(text, dialogue):
+    """Mask exact locked utterances, never an arbitrary substring or a file field."""
+    for line in dialogue:
+        value, speaker = line.get("text"), line.get("speaker")
+        if not nonempty(value) or value not in text:
+            continue
+        literal = re.escape(value)
+        forms = [re.escape(left) + literal + re.escape(right) for left, right in
+                 (("「", "」"), ("“", "”"), ("『", "』"), ('"', '"'), ("‘", "’"))]
+        quoted = "(?:" + "|".join(forms) + ")"
+        text = re.sub(rf"^[ \t]*(?:{quoted}|{literal})[ \t]*$", " ", text, flags=re.M)
+        if nonempty(speaker):
+            actor = rf"{re.escape(speaker)}[ \t]*(?:台词|旁白|心声)?(?:[（(][^）)\n]*[）)])?"
+            cue = rf"(?:{actor}[ \t]*[：:]|(?:说道?|问道?|答道?|喊道?)(?:一次|一句)?[：:]?)"
+            boundary = "" if value.endswith(("。", "！", "？", "!", "?")) else r"(?=$|[\s。，！？；|])"
+            text = re.sub(rf"({cue}[ \t]*)(?:{quoted}|{literal}{boundary})", r"\1 ", text, flags=re.M)
+            text = re.sub(rf"({actor}){quoted}", r"\1 ", text)
+    return text
+
+
 def validate_source(text, dialogue=()):
     if not isinstance(text, str):
         return
@@ -46,9 +66,21 @@ def validate_source(text, dialogue=()):
         private_fields(payload, root=False)
         if isinstance(payload, dict):
             require(payload.get("format") not in (FORMAT, SNAPSHOT), "private_asset_source_forbidden")
-    for line in dialogue:
-        if line.get("text"):
-            text = text.replace("「" + line["text"] + "」", "")
+
+        def redact(row):
+            if isinstance(row, dict):
+                if "speaker" in row and "text" in row and any(
+                        row["speaker"] == d.get("speaker") and row["text"] == d.get("text") for d in dialogue):
+                    row.pop("text")
+                for value in row.values():
+                    redact(value)
+            elif isinstance(row, list):
+                for value in row:
+                    redact(value)
+        redact(payload)
+        text = json.dumps(payload, ensure_ascii=False)
+    elif MASTER_TERMS.search(text):
+        text = without_dialogue(text, dialogue)
     require(not MASTER_TERMS.search(text), "private_asset_source_forbidden")
 
 
@@ -66,8 +98,22 @@ def valid_tag(kind, ref):
         rf"(?:@(?:{stem})[1-9]\d*|<<<(?:{stem})_?[1-9]\d*>>>)", ref, re.I))
 
 
+def verify_upload_order(assets):
+    """Slots are global. Tag numbers start at one independently per medium."""
+    counts = {"image": 0, "audio": 0, "video": 0}
+    for slot, item in enumerate(assets, 1):
+        kind, ref = item.get("kind"), item.get("reference")
+        require(valid_tag(kind, ref), "asset_reference_kind_mismatch")
+        medium = kind if kind in ("audio", "video") else "image"
+        counts[medium] += 1
+        require(type(item.get("upload_slot")) is int and item["upload_slot"] == slot
+                and re.search(r"\d+", ref)[0] == str(counts[medium]),
+                "asset_upload_number_mismatch:" + ref)
+
+
 def require_production_rows(assets):
     require(not any(legacy_visual(a) for a in assets), "legacy_visual_requires_migration")
+    verify_upload_order(assets)
 
 
 def validate_support(entry, support, kind):
@@ -109,21 +155,22 @@ def age_fields(row, rows, entity):
     while chain[-1]["asset_type"] in (PANEL, GRID):
         chain.append(rows[chain[-1]["parent_asset_ids"][0]])
     stage = chain[-1].get("age_stage", "default")
-    age = next((r["visual_age"] for r in chain if r.get("visual_age")), None)
+    ages = [r["visual_age"] for r in chain if r.get("visual_age")]
     known = (entity.get("age_stages") or {}).get(stage)
     if isinstance(known, dict):
         known = known.get("visual_age") or known.get("age")
     if not known and (stage == "default" or len(entity.get("masters", {})) <= 1):
         known = entity.get("age")
-    age = age or known or (stage if stage != "default" else None)
+    if known:
+        ages.append(known)
+    require(all(value == ages[0] for value in ages), "conflicting_visual_age:" + row["id"])
+    age = ages[0] if ages else (stage if stage != "default" else None)
     return {"age_stage": stage, **({"visual_age": age} if age else {})}
 
 
 def prompt_leak(text, dialogue=()):
     # Do not rewrite or reject the same words when they are a character's actual lines.
-    for line in dialogue:
-        if line.get("text"):
-            text = text.replace("「" + line["text"] + "」", "")
+    text = without_dialogue(text, dialogue)
     if MASTER_TERMS.search(text) or re.search(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])", text, re.I):
         return "headshot_master_forbidden"
     if STUDIO.search(text):
@@ -171,6 +218,46 @@ def legacy_guard(data, index=None):
         require(isinstance(index, dict) and index.get("format") == SNAPSHOT, "clip_snapshot_required")
 
 
+def state_proof(project, clip, rows, uploads):
+    """Freeze this clip's events and each incoming seam. Never send the timeline to the writer."""
+    owners = {row["entity_id"] for row in uploads}
+    previous, incoming, events = {}, {}, []
+    for event in project.get("events", []):
+        uid = event.get("entity_id")
+        if uid not in owners:
+            if event.get("clip_id") == clip and event.get("asset_ids"):
+                raise ValueError("event_asset_mismatch:" + uid)
+            continue
+        if event.get("clip_id") == clip:
+            events.append(event)
+            if uid in previous and previous[uid].get("clip_id") != clip and uid not in incoming:
+                last = previous[uid]
+                incoming[uid] = {"clip_id": last.get("clip_id"), "out": last["out"]}
+            selected = [a for a in uploads if a["entity_id"] == uid]
+            if "asset_ids" in event:
+                ids = event["asset_ids"]
+                require(strings(ids) and len(ids) == len(selected) and set(ids) == {a["id"] for a in selected},
+                        "event_asset_mismatch:" + uid)
+            # A change during the shot needs an explicit choice of reference look.
+            # Free prose is never interpreted as clothing, unless it is an exact look key.
+            look = event.get("appearance_variant")
+            if event["in"] == event["out"]:
+                state = event["in"]
+                implied = None
+                if isinstance(state, dict):
+                    implied = state.get("appearance_variant")
+                elif isinstance(state, str) and state in project["entities"][uid].get("approved_looks", {}):
+                    implied = state
+                if implied is not None:
+                    require(look is None or look == implied, "event_appearance_mismatch:" + uid)
+                    look = implied
+            if look is not None:
+                require(nonempty(look) and all(a.get("appearance_variant") == look for a in selected
+                        if a["asset_type"] in (GRID, PANEL, "costume")), "event_appearance_mismatch:" + uid)
+        previous[uid] = event
+    return fingerprint(dict(rows=rows, incoming=incoming, events=events) if events else rows)
+
+
 def projection(path, clip, request):
     project = read(path)
     require(set(request) <= {"uploads", "grid_support", "entry"} and isinstance(request.get("uploads"), list),
@@ -213,6 +300,7 @@ def projection(path, clip, request):
         safe = {k: v for k, v in item.items() if k != "sha256"}
         require(not prompt_leak(json.dumps(safe, ensure_ascii=False)), "private_mapping")
         result.append(item)
+    verify_upload_order(result)
     for item in result:
         uid = item["entity_id"]
         if item["asset_type"] in (PANEL, GRID, "costume"):
@@ -220,10 +308,12 @@ def projection(path, clip, request):
             require(len(variants) <= 1, "conflicting_appearance_variants")
             stages = {a["age_stage"] for a in result if a["entity_id"] == uid and "age_stage" in a}
             require(len(stages) == 1, "conflicting_age_stages")
+            ages = [a["visual_age"] for a in result if a["entity_id"] == uid and a.get("visual_age")]
+            require(all(age == ages[0] for age in ages), "conflicting_visual_age:" + uid)
     active_grids = {a["asset_type"] for a in result} & GRIDS
     support = {kind: request["grid_support"][kind] for kind in sorted(active_grids)}
     validate_source(json.dumps(list(support.values()), ensure_ascii=False))
-    return dict(format=SNAPSHOT, clip_id=clip, assets=result, proof=fingerprint(rows),
+    return dict(format=SNAPSHOT, clip_id=clip, assets=result, proof=state_proof(project, clip, rows, result),
                 entry=request.get("entry") if support else None, grid_support=support)
 
 
@@ -275,6 +365,8 @@ def verify(data, base, *, frozen=False, preview=False):
                 {"file_path", "path", "sha256", "url"} & set(a) for a in untyped):
             return "legacy_visual_review_only"
         require_production_rows(untyped)
+        if not frozen:
+            verify_upload_order(data.get("assets", []))
         return
     require(all(a.get("asset_type") for a in data["assets"]), "legacy_visual_requires_migration")
     for item in data["assets"]:
@@ -284,6 +376,7 @@ def verify(data, base, *, frozen=False, preview=False):
     require(index["assets"] == data["assets"] and index["clip_id"] == data["clip_id"], "clip_snapshot_mismatch")
     if frozen:
         return
+    verify_upload_order(data["assets"])
     project = (path.parent / index["project"]).resolve()
     request = dict(entry=index.get("entry"), grid_support=index.get("grid_support", {}),
                    uploads=[{k: a[k] for k in ("id", "entity_id", "reference", "reference_role")}
@@ -314,6 +407,8 @@ def voice_review(data, sources):
 def writer_rows(assets):
     """Export only the current upload contract, never the project metadata."""
     legacy_guard({"assets": assets}, {"format": SNAPSHOT, "assets": assets})
+    if any("asset_type" in a or "upload_slot" in a for a in assets):
+        verify_upload_order(assets)
     allowed = {"id", "kind", "owner", "reference", "upload_slot", "mapping_status", "age_stage", "visual_age",
                "voice_bindings", "reference_role", "entity_id", "appearance_variant", "purpose", "usage", "scope"}
     rows = [{k: v for k, v in item.items() if k in allowed} for item in assets]

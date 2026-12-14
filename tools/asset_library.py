@@ -420,10 +420,10 @@ def grid_job(index, base, uid, mode=None, *, age="default", light=None, side=Non
     for label, p, desc in zip(("左上", "右上", "左下", "右下"), spec["layout"], spec["panels"]):
         prompt.append(f"{label} {p}　{desc}")
     prompt.extend([spec["studio"], text, spec["body"], spec["finish"], "避免" + spec["avoid"]])
+    record = dict(entity_id=uid, asset_type=GRID, age_stage=age, appearance_variant=variant,
+                  parent_asset_ids=[key], parent_sha256=master["sha256"], template_id=mode,
+                  template_version=spec["template_version"], spec_sha256=fingerprint(spec),
+                  light=light, side=side, look_sha256=fingerprint(text))
     return {"engine": "GPT Image", "prompt": "\n".join(prompt), "review_target": {"layout": spec["layout"], "studio": spec["studio"]},
             "preferred_output": contract(mode).get("preferred_output", {}), "image_inputs": [str((base / master["file_path"]).resolve())],
-            "inherit_history": False, "checks": CHECKS[GRID],
-            "record": dict(entity_id=uid, asset_type=GRID, age_stage=age, appearance_variant=variant,
-                           parent_asset_ids=[key], parent_sha256=master["sha256"], template_id=mode,
-                           template_version=spec["template_version"], spec_sha256=fingerprint(spec),
-                           light=light, side=side, look_sha256=fingerprint(text))}
+            "inherit_history": False, "checks": checklist(record), "record": record}

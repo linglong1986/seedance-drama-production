@@ -69,6 +69,19 @@
       "type": "array",
       "items": {
         "type": "object",
+        "properties": {
+          "appearance_variant": {
+            "type": "string",
+            "minLength": 1,
+            "description": "本段该人物实际使用的造型键"
+          },
+          "asset_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1},
+            "description": "给出时，列全本段该实体实际上传的资产 ID"
+          }
+        },
         "required": [
           "entity_id",
           "clip_id",

@@ -517,6 +517,11 @@ def connect(path):
         CREATE TABLE IF NOT EXISTS direct_systemic (
             group_id TEXT, code TEXT, clip TEXT, revision TEXT, evidence TEXT, evidence_hash TEXT,
             PRIMARY KEY(group_id, code, clip, revision));
+        CREATE TABLE IF NOT EXISTS direct_voice_locks (
+            clip TEXT, revision TEXT, source_hash TEXT, locks TEXT NOT NULL,
+            PRIMARY KEY(clip, revision, source_hash));
+        CREATE TABLE IF NOT EXISTS direct_episode_links (
+            episode TEXT PRIMARY KEY, clip TEXT, revision TEXT, predecessor TEXT);
         CREATE TABLE IF NOT EXISTS direct_episode_scopes (
             episode_id TEXT PRIMARY KEY, tasks_json TEXT NOT NULL);
     """)
@@ -565,7 +570,8 @@ def dispatch(args):
     with closing(connect(args.registry)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         if args.action == "register":
-            notices = []
+            from series_continuity import check_series_voices, register_handoff
+            notices, episodes = [], set()
             for path in args.manifests:
                 data = load(path)
                 rev = data.get("revision", "legacy")
@@ -595,10 +601,12 @@ def dispatch(args):
                 db.execute("""INSERT OR IGNORE INTO direct_tasks
                     (clip,revision,manifest,source_hash,group_id,state) VALUES (?,?,?,?,?,'QUEUED')""",
                     (data["clip_id"], rev, str(path.resolve()), digest(path), args.group))
+                episodes.add(episode_id_for_clip(data["clip_id"]))
+                register_handoff(db, data, rev, plan)
+            check_series_voices(db, episodes)
             completed_episodes = []
             if getattr(args, "episode_complete", False):
-                completed_episodes = sorted({episode_id_for_clip(load(path)["clip_id"])
-                                             for path in args.manifests})
+                completed_episodes = sorted(episodes)
                 rows = db.execute("SELECT clip,revision FROM direct_tasks ORDER BY clip,revision").fetchall()
                 for episode_id in completed_episodes:
                     tasks = [[row["clip"], row["revision"]] for row in rows

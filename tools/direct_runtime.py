@@ -14,6 +14,7 @@ import g7_review_pack
 from clip_framing import conflicting_plan
 from creation_rules import select_rules
 from episode_rhythm import episode_report, read_plan
+from series_continuity import check_handoff, check_series_voices
 from g7_validation import EVIDENCE_ID, RECEIPT_VERSION, RESPONSE_COVERAGE_VERSION, validate_g7_response
 
 
@@ -535,6 +536,10 @@ def export_episode_review_package(args, directory, final_path, packet, candidate
     )
     if bundles is None:
         return None
+    with closing(direct.connect(args.registry)) as db:
+        check_series_voices(db, {episode_id})
+        if waiting := check_handoff(db, args.registry, episode_id):
+            raise ValueError("previous_episode_not_ready:" + waiting)
     episode_directory = args.registry.resolve().parent / "runs" / "episodes" / episode_id
     episode_directory.mkdir(parents=True, exist_ok=True)
     with closing(direct.sqlite3.connect(episode_directory / ".g7-episode.lock", timeout=120)) as lock:
@@ -780,6 +785,11 @@ def run_direct(args):
     tick, started = time.perf_counter(), utc()
     with closing(direct.connect(args.registry)) as db:
         task = dict(direct.get_task(db, args.clip, args.revision))
+        episode = episode_id_for_clip(args.clip)
+        check_series_voices(db, {episode})
+        if waiting := check_handoff(db, args.registry, episode):
+            return dict(state="AWAITING_PREVIOUS_EPISODE", reason=waiting, clip_id=args.clip,
+                        revision=args.revision, production_release=False)
     manifest = Path(task["manifest"])
     data = direct.load(manifest)
     final_path = direct.resolve(manifest.parent, data["final"])
