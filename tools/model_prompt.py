@@ -6,10 +6,10 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from direct_dialogue import HEADINGS, NATURAL, QUOTE, TIME_WINDOW, VOICE_LINE, sections_of, voice_contract, voice_lines, voice_metadata_fields
+from direct_dialogue import HEADINGS, NATURAL, QUOTE, TIME_WINDOW, VOICE_LINE, action_windows, sections_of, voice_contract, voice_lines, voice_metadata_fields
 from clip_framing import SHOT_ROW, edge_sizes
 from direct_performance import trigger_review
-from direct_pipeline import unapproved_angles, unbound_tags, check, digest, load, resolve, subtitle_policy_is_explicit, write
+from direct_pipeline import action_time_errors, unapproved_angles, unbound_tags, check, digest, load, resolve, subtitle_policy_is_explicit, write
 
 GUIDE = Path(__file__).resolve().parents[1] / "seedance-prompt-compiler/references/model-prompt.md"
 # Output settings, not narrative cues like “画右”, “脚步声” or “过两秒”.
@@ -108,6 +108,10 @@ def inspect_pair(data, original, model):
     if sections_of(model) or "```" in model:
         errors.append("model_prompt_contains_internal_format")
 
+    def check_action(row, position):
+        shot = data["shots"][position]["time"] if 0 <= position < len(data["shots"]) else None
+        errors.extend("model_" + code for code in action_time_errors(row, data["duration_s"], shot))
+
     def track(text, source):
         shots, speech, visuals = [], [], {}
         current = None
@@ -119,7 +123,7 @@ def inspect_pair(data, original, model):
                 current = marker[1]
                 shots.append(current)
                 rest = row[marker.end():].lstrip("，,、：: ")
-                intervals = list(TIME_WINDOW.finditer(rest))
+                intervals = list(action_windows(rest))
                 # DIRECT cuts are locked. A single continuous take has no internal cut.
                 if (not intervals and len(data["shots"]) > 1) or (intervals and intervals[0].start() != 0):
                     errors.append("explicit_shot_time_required:" + current)
@@ -133,6 +137,7 @@ def inspect_pair(data, original, model):
                         errors.append("shot_time_changed:" + current)
                     rest = rest[interval.end():].lstrip("，,、：: ")
                 if rest and not source:
+                    check_action(rest, len(shots) - 1)
                     visuals.setdefault(current, []).append(rest)
                 continue
             if cue := NATURAL.search(row):
@@ -146,8 +151,12 @@ def inspect_pair(data, original, model):
                 speech.append((current, row))
             elif VOICE_LINE.match(row):
                 current = None
-            elif current and not source and TIME_WINDOW.sub("", row).strip():
-                visuals.setdefault(current, []).append(row)
+            elif not source:
+                if current and TIME_WINDOW.sub("", row).strip():
+                    visuals.setdefault(current, []).append(row)
+                # A reference sample's source interval is unrelated to the clip clock.
+                if not (not shots and data["assets"] and row in rows(parts["参考素材"])):
+                    check_action(row, len(shots) - 1 if current else -1)
         missing = set(shots) - visuals.keys()
         if not source and missing:
             errors.append("missing_visual_row:" + ",".join(sorted(missing)))
@@ -192,10 +201,16 @@ def inspect_pair(data, original, model):
             errors.append("model_asset_mapping_changed")
     prose = "\n".join(r for r in lines if not NATURAL.search(r))
     extra_speech = re.compile(r'(?:台词|心声|旁白|说道?|问道?|答道?|喊道?|对白)\s*[：:]\s*\S')
+    spoken_quote = re.compile(
+        r"(?:台词|旁白|心声|对白|说(?:道|着)?|问(?:道)?|答(?:道)?|喊(?:道)?|低语|耳语|嘀咕|"
+        r"[（(](?:画内|画外|心声|旁白)[^）)]*[）)]|"
+        r"\b(?:says?|said|asks?|asked|replies|replied|whispers?|whispered|shouts?|shouted|dialogue|voiceover)\b)"
+        r"\s*[,，:：]?\s*[「『“‘\"'{｛]", re.I)
     for line in prose.splitlines():
         if VOICE_LINE.match(line):
             continue
-        if extra_speech.search(line) or (TIME_WINDOW.search(line) and re.search(r'[：:]\s*[「『“"{｛]', line)):
+        if (extra_speech.search(line) or spoken_quote.search(line)
+                or (TIME_WINDOW.search(line) and re.search(r'[：:]\s*[「『“"{｛]', line))):
             errors.append("model_unrecognized_speech")
     spoken = {d["text"] for d in data["dialogue"]}
     if any((m[1] or m[2]) in spoken for m in QUOTE.finditer(prose)):

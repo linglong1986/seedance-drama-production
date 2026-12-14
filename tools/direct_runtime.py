@@ -349,6 +349,11 @@ def creation_prompt(data, sources, rules, *, audit=None):
             "字幕按官方建议降低风险但不承诺消除，台词情绪置于台词前，台词后不复述或追加动作表情。"
             "固定音色按角色绑定并跨镜、跨Clip和情绪变化继承，实际音频编号及用途映射准确。\n"
         )
+    if any("voice_bindings" in a for a in data.get("assets", [])):
+        asset += ("混合音频只占一个上传槽。按 voice_bindings 将各角色单独写成"
+                  "「姓名音色参考：素材标记；仅取起点–终点秒」，逐人保留音频源区间，使用同一真实标记。")
+    if data.get("voice_exceptions"):
+        voice += "本段存在获批的换声例外，只用本段绑定的 voice_ref，基准版本和批准依据留在清单。"
     extra = contract.get("delivery") == "model_prompt"
     output = ("一次返回 execution_prompt、postproduction_notes 和 model_prompt。"
               "execution_prompt 是十五栏原稿，model_prompt 按末尾指南整理。"
@@ -439,6 +444,21 @@ def verified_packet(directory, final, candidate_hash):
     return packet, hashes
 
 
+def run_directory(registry, clip, revision, *, frozen_task=None):
+    """Namespace fresh runs by registry. Reopen an existing legacy freeze at its recorded path."""
+    registry = registry.resolve()
+    runs = registry.parent / "runs"
+    key = clip + "\0" + revision
+    run_id = direct.hashlib.sha256((registry.name + "\0" + key).encode()).hexdigest()[:20]
+    directory = runs / run_id
+    if frozen_task is not None and not directory.exists():
+        legacy = runs / direct.hashlib.sha256(key.encode()).hexdigest()[:20]
+        recorded = frozen_task.get("result")
+        if legacy.is_dir() and (not recorded or Path(recorded).resolve() == legacy / "check.json"):
+            return legacy
+    return directory
+
+
 def _episode_task_bundles(args, current_directory, current_final, current_packet):
     """Collect completed clip bundles for one episode without creating clip ZIPs."""
     episode_id = getattr(args, "episode", None) or episode_id_for_clip(args.clip)
@@ -462,8 +482,7 @@ def _episode_task_bundles(args, current_directory, current_final, current_packet
             continue
         clip, rev = task["clip"], task["revision"]
         is_current = (clip, rev) == (args.clip, getattr(args, "revision", None)) and current_directory is not None
-        run_id = direct.hashlib.sha256((clip + "\0" + rev).encode()).hexdigest()[:20]
-        directory = current_directory if is_current else args.registry.parent / "runs" / run_id
+        directory = current_directory if is_current else run_directory(args.registry, clip, rev, frozen_task=task)
         manual = directory / "g7_input_manual.txt"
         manifest = Path(task["manifest"])
         if not manual.is_file() and (directory / "execution.json").is_file():
@@ -523,7 +542,7 @@ def export_episode_review_package(args, directory, final_path, packet, candidate
     )
     if bundles is None:
         return None
-    episode_directory = args.registry.parent / "runs" / "episodes" / episode_id
+    episode_directory = args.registry.resolve().parent / "runs" / "episodes" / episode_id
     episode_directory.mkdir(parents=True, exist_ok=True)
     with closing(direct.sqlite3.connect(episode_directory / ".g7-episode.lock", timeout=120)) as lock:
         lock.execute("BEGIN IMMEDIATE")
@@ -774,8 +793,7 @@ def run_direct(args):
     if final_path.exists():
         raise ValueError("final_exists_create_separate_revision_path")
     # All evidence gets its own immutable task directory. This also detects rerun collisions.
-    run_id = direct.hashlib.sha256((args.clip + "\0" + args.revision).encode()).hexdigest()[:20]
-    directory = args.registry.parent / "runs" / run_id
+    directory = run_directory(args.registry, args.clip, args.revision)
     claim = direct.dispatch(argparse.Namespace(action="claim", registry=args.registry, clip=args.clip,
         revision=args.revision, context="reservation:" + uuid.uuid4().hex, parallel=args.parallel))
     if "clip_id" not in claim:
@@ -794,14 +812,20 @@ def run_direct(args):
         if conflict := conflicting_plan(plan, data["clip_id"]):
             raise ValueError(conflict)
         sources = [read_bound(manifest.parent, item) for item in data["source_files"]]
-        if voice_errors := direct.voice_contract(data["dialogue"], sources):
+        locks = {}
+        voice_errors = direct.voice_contract(data["dialogue"], sources, manifest=data, locks=locks)
+        direct.mixed_voice_maps(data, sources, locks, voice_errors)
+        if voice_errors:
             raise ValueError("voice_contract:" + json.dumps(voice_errors, ensure_ascii=False))
         for item in data.get("protected_files", []):
             path = direct.resolve(manifest.parent, item["path"])
             if direct.digest(path) != item["sha256"]:
                 raise ValueError("protected_file_changed")
         if data.get("asset_index"):
-            sources.append(read_bound(manifest.parent, data["asset_index"]))
+            index = read_bound(manifest.parent, data["asset_index"])
+            if index_errors := list(direct.asset_index_errors(data["assets"], json.loads(index["content"]))):
+                raise ValueError("asset_index:" + json.dumps(index_errors, ensure_ascii=False))
+            sources.append(index)
         external_evidence = load_external_evidence(manifest.parent, data.get("external_evidence", []))
         rules = rule_plan(data)
         review_contracts = load_review_contracts()

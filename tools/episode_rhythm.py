@@ -83,16 +83,8 @@ def episode_report(bundles, *, excluded=False):
     """Produce navigation evidence only. No quality verdict or inferred audience response."""
     plans = [read_plan(b["manifest_path"], b["manifest"]) for b in bundles]
     report = {"status": "OPEN", "basis": "written_speech_and_framing", "review_threshold_s": 10}
-    profiles = {}
-    conflicts = []
-    for bundle in bundles:
-        for event in bundle["manifest"].get("dialogue", []):
-            name, voice = event["speaker"], event.get("voice_ref")
-            if not voice:
-                continue
-            first, locked = profiles.setdefault(name, (bundle["clip_id"], voice))
-            if locked != voice:
-                conflicts.append(dict(speaker=name, first_clip=first, clip_id=bundle["clip_id"], event=event.get("id")))
+    from voice_continuity import episode_voice_conflicts
+    conflicts = episode_voice_conflicts(bundles)
     if conflicts:
         return dict(report, reason="inconsistent_episode_voice", voice_conflicts=conflicts)
     if not any(plans):

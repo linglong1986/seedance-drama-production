@@ -108,6 +108,8 @@
 
 DIRECT 在【声音】和送模稿里遇到原样粘贴的档案键（如 `voice_gender`、`native_language` 后接冒号和值）会提示 `voice_metadata_in_prompt`。核对时先看锁定原文。若原文也包含这些标签，只能提出换版建议。程序不改写原文，也不能只凭形容词数量判断自然度。
 
+换声、混合音频和多人共用一个上传槽时，按[清单写法与时间区间](voice-binding-examples.md)登记。单段内仍保持每人一份档案。集级核对按 `speaker` 和 `character_id` 识别，检查基准版本、档案文件哈希与各版本的固定原文。
+
 ## 实际参考音频单独绑定
 
 音频信息单独登记，避免换上传顺序时误改角色档案。DIRECT 的 `assets[]` 用 `id`、`owner`、`kind`、`reference`、`upload_slot` 和 `mapping_status` 登记素材身份、归属、类型、入口标记、槽位及状态。使用 Shot IR 时，`voice_bindings[]` 按 `character_id` 关联固定原文 `voice_ref` 与音频素材 ID `audio_asset_ref`，附 `status`、`source_refs`。没有音频时素材 ID 可为 `null`。混合音频另填各人的源区间 `time_range_s`，例如 `[2.5, 5]`，不可用成片发声窗代替。

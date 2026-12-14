@@ -14,6 +14,9 @@ def prompt_shot_blocks(prompt):
     # A single optics paragraph can enumerate multiple shots.
     prompt = re.sub(r"(?<=[。；;，,])\s*(?=(?:镜|S)\d+[，,｜| \t　])", "\n", prompt, flags=re.I)
     for line in prompt.splitlines():
+        # FOV values uttered by a character are not optics instructions. Retain any
+        # camera description before the speech, including in legacy combined rows.
+        line = re.split(r"(?:台词|心声|旁白)[（(][^）)]*[）)]\s*[：:]|^对白 \S+ 发声人", line, 1)[0]
         if line.startswith("【"):
             current = None
             _, _, line = line.partition("】")

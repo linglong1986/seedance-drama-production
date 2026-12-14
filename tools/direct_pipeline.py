@@ -13,8 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "validators") not in sys.path:
     sys.path.insert(0, str(ROOT / "validators"))
 from fov_validator import ANGLE, APPROVED_FOV, compare_fov_files
-from direct_dialogue import (HEADINGS, QUOTE, NATURAL, TIME_WINDOW, SHOT, align_split_dialogue, dialogue_records, dialogue_diagnostics,
+from direct_dialogue import (HEADINGS, QUOTE, NATURAL, TIME_WINDOW, SHOT, action_windows, align_split_dialogue, dialogue_records, dialogue_diagnostics,
                              sections_of, shots_of, voice_contract, voice_lines, voice_metadata_fields)
+from voice_continuity import check_mixed_lines, mixed_voice_maps
 from clip_framing import conflicting_plan, edge_sizes, framing_review
 from creation_rules import rule_mode, select_rules
 from direct_performance import delivery_review, design_notice, performance_diagnostics, trigger_review
@@ -81,13 +82,16 @@ def subtitle_policy_is_explicit(text):
         r"[^。；;]{0,12}(?:人名条|姓名条|人物字幕条)", normalized)
     if not no_name_straps and (no_overlays or no_text):
         no_name_straps = re.search(r"(?:或|和|及)(?:任何)?(?:人名条|姓名条|人物字幕条)", normalized)
-    contradictory_overlay = re.search(
-        r"(?:但|却|仍|同时)(?:生成|显示|出现).{0,8}(?:叠字|文字叠加|额外文字|字幕|人名条)", normalized)
-    for match in re.finditer(r"(?:生成|显示|加上|添加|加入|叠加|出现)(?:中文|双语|英文|对白)?(?:字幕|额外叠字|叠字|人名条|姓名条)", normalized):
-        if not re.search(r"(?:不|无|勿|别|禁止|不要|不得|无需|不能|避免|不再|不应)$", normalized[:match.start()]):
+    # Allow short modifiers (colour, language, actor name) between the verb and overlay.
+    # Stop at a clause or negation so "显示照片，无字幕" stays valid.
+    positive = re.compile(
+        r"(?:生成|显示|加上|添加|加入|叠加|出现|插入|配上|打出|呈现)"
+        r"[^。！？；;，,、\n不无未勿禁]{0,12}?(?:字幕|额外叠字|叠字|人名条|姓名条|叠加文字|文字叠加|额外文字)")
+    for match in positive.finditer(re.sub(r"[ \t]+", "", text)):
+        if not re.search(r"(?:不|无|勿|别|禁止|不要|不得|无需|不能|避免|不再|不应|不允许|取消|未)$",
+                         match.string[:match.start()]):
             return False
-    return bool(no_subtitles and (no_overlays or no_text) and (no_name_straps or no_text)
-                and not contradictory_overlay)
+    return bool(no_subtitles and (no_overlays or no_text) and (no_name_straps or no_text))
 
 
 def digest(path):
@@ -164,6 +168,16 @@ def unapproved_angles(text):
     return values
 
 
+def action_time_errors(prefix, duration, shot):
+    for span in action_windows(prefix):
+        start, end = map(float, span.groups())
+        if (not 0 <= start < end <= duration
+                or re.search(r"[-−－]\s*$", prefix[:span.start()])):
+            yield "timeline_time_outside_clip"
+        elif shot and not shot[0] <= start < shot[1]:
+            yield "timeline_start_outside_shot"
+
+
 def timeline_errors(timeline, duration):
     """Only explicit timing in action prose and delivery prefixes is metadata."""
     issues = []
@@ -175,13 +189,7 @@ def timeline_errors(timeline, duration):
             line = line[marker.end():]
         speech = NATURAL.search(line)
         prefix = line[:speech.start()] if speech else line
-        for span in TIME_WINDOW.finditer(prefix):
-            start, end = map(float, span.groups())
-            if (not 0 <= start < end <= duration
-                    or re.search(r"[-−－]\s*$", prefix[:span.start()])):
-                issues.append(dict(code="timeline_time_outside_clip", line=n))
-            elif shot and not shot[0] <= start < shot[1]:
-                issues.append(dict(code="timeline_start_outside_shot", line=n))
+        issues.extend(dict(code=code, line=n) for code in action_time_errors(prefix, duration, shot))
     return issues
 
 
@@ -234,12 +242,17 @@ def check(manifest):
             review.extend(framing_review(plan, data["clip_id"], result["framing"]))
 
         voice_sources = []
-        if any(item.get("kind") == "voice_profiles" for item in data["source_files"]):
+        if (any(item.get("kind") == "voice_profiles" for item in data["source_files"])
+                or any("voice_bindings" in item for item in data["assets"])):
             voice_sources = [read_bound(base, item) for item in data["source_files"]]
         sound = sections.get("声音", "")
         # Old inline-only ledgers have no separate profile lines. Preserve their existing checks.
-        separate = data["version"] == VERSION or voice_sources or voice_lines(sound)
-        errors.extend(voice_contract(data["dialogue"], voice_sources, sound if separate else None))
+        separate = (data["version"] == VERSION or any(s.get("kind") == "voice_profiles" for s in voice_sources)
+                    or voice_lines(sound))
+        locks = {}
+        errors.extend(voice_contract(data["dialogue"], voice_sources, sound if separate else None,
+                                     manifest=data, locks=locks))
+        mixed = mixed_voice_maps(data, voice_sources, locks, errors)
         if labels := voice_metadata_fields(sound):
             review.append({"code": "voice_metadata_in_prompt", "fields": labels})
         if any(voice_lines(body) for title, body in parts if title != "声音"):
@@ -327,7 +340,7 @@ def check(manifest):
             result["fov_comparison"] = {"status": "NOT_RUN"}
         for tag in unbound_tags(data["assets"], text):
             errors.append({"code": "asset_not_bound", "reference": tag})
-        check_assets(data, base, sections.get("参考素材", ""), errors, review, bindings)
+        check_assets(data, base, sections.get("参考素材", ""), errors, review, bindings, mixed)
         for seam in data["continuity"].get("seams", []):
             if seam["status"] != "CONFIRMED":
                 review.append({"code": "direct_seam_open", "seam": seam["id"]})
@@ -366,7 +379,7 @@ def check(manifest):
     return result
 
 
-def check_assets(data, base, text, errors, review, bindings):
+def check_assets(data, base, text, errors, review, bindings, mixed=None):
     """Check owner/reference pairs, never independent substring presence."""
     assets = data["assets"]
     for field, code in (("id", "duplicate_asset_id"), ("reference", "duplicate_asset_reference")):
@@ -414,7 +427,9 @@ def check_assets(data, base, text, errors, review, bindings):
             errors.append({"code": "asset_identity_missing", "id": item["id"]})
         else:
             positions.append((hits[0].start(), item.get("upload_slot")))
-        if item.get("kind", "character") != "character":
+        if mixed and item["id"] in mixed:
+            check_mixed_lines(item, mixed[item["id"]], text, hits, errors)
+        elif item.get("kind", "character") != "character":
             for hit in hits:
                 prefix = text[text.rfind("\n", 0, hit.start()) + 1:hit.start()].strip()
                 owner = re.fullmatch(r"(.+?)(音色|声音|音频|视频|场景|道具)(?:参考)?[：:]", prefix)
@@ -439,16 +454,25 @@ def check_assets(data, base, text, errors, review, bindings):
         bindings[str(path)] = digest(path)
         if bindings[str(path)] != source["sha256"]:
             errors.append({"code": "asset_index_hash_changed"})
-        index = load(path)
-        rows = index["assets"] if isinstance(index, dict) else index
-        by_id = {row["id"]: row for row in rows}
-        if len(by_id) != len(rows):
-            errors.append({"code": "asset_index_duplicate_id"})
-        for item in assets:
-            approved = by_id.get(item["id"], {})
-            if (any(approved.get(key) != item.get(key) for key in ("owner", "reference", "upload_slot", "mapping_status"))
-                    or approved.get("kind", "character") != item.get("kind", "character")):
-                errors.append({"code": "asset_index_binding_mismatch", "id": item["id"]})
+        errors.extend(asset_index_errors(assets, load(path)))
+
+
+def asset_index_errors(assets, index):
+    rows = index["assets"] if isinstance(index, dict) else index
+    by_id = {row["id"]: row for row in rows}
+    if len(by_id) != len(rows):
+        yield {"code": "asset_index_duplicate_id"}
+    for item in assets:
+        approved = by_id.get(item["id"])
+        fields = ("owner", "reference", "upload_slot", "mapping_status", "voice_bindings")
+        if (approved is None or any(approved.get(key) != item.get(key) for key in fields)
+                or approved.get("kind", "character") != item.get("kind", "character")):
+            yield {"code": "asset_index_binding_mismatch", "id": item["id"]}
+        elif ("sha256" in approved or "sha256" in item) and (
+                approved.get("sha256") != item.get("sha256")
+                or not isinstance(item.get("sha256"), str)
+                or not re.fullmatch("[0-9a-f]{64}", item["sha256"])):
+            yield {"code": "asset_index_hash_mismatch", "id": item["id"]}
 
 
 def connect(path):

@@ -12,7 +12,20 @@ QUOTE = re.compile(r'[“「『"]((?<=“)[^”]+(?=”)|(?<=「)[^」]+(?=」)|
 
 CANONICAL = re.compile(r'^对白 (?P<dialogue_id>\S+) 发声人 (?P<speaker>.+?) 发声次数 (?P<count>\d+) 顺序 (?P<order>\d+) (?P<screen_position>画内|画外) 固定文字音色 (?P<voice_ref>.*?) 情绪 (?P<emotion>.*?) 语言 (?P<language>.*?) 发声时间 (?P<time>.*?) 台词')
 
-TIME_WINDOW = re.compile(r'(?<![\d.])(\d+(?:\.\d+)?)\s*(?:秒|s)?\s*(?:至|到|[-–—~～])\s*(\d+(?:\.\d+)?)\s*(?:秒|s|(?![\d.a-zA-Z]))')
+# Keep bare windows at row boundaries, but do not read 45–50岁 or 2025-08-06 as time.
+TIME_WINDOW = re.compile(
+    r'(?<![\d.])(?<!\d-)(\d+(?:\.\d+)?)[ \t]*(?:秒|s)?[ \t]*(?:至|到|[-–—~～])[ \t]*'
+    r'(\d+(?:\.\d+)?)(?:[ \t]*(?:秒|s)|(?=$|[\s，,。：:、；;｜|]))'
+)
+
+
+def action_windows(line):
+    """An inline interval needs a time unit. Screen text and dialogue are not stage timing."""
+    prose = QUOTE.sub(lambda m: " " * len(m[0]), line)
+    for match in TIME_WINDOW.finditer(prose):
+        if match[0].endswith(("秒", "s")) or not prose[:match.start()].strip(" ，,：:-−－\t"):
+            yield match
+
 
 NATURAL = re.compile(r'(?P<speaker>[^\s：:，,。；;｜|（）()]+?)(?P<kind>台词|心声|旁白)[（(](?P<delivery>[^）)]*)[）)]\s*[：:]\s*(?P<text>.+)$')
 
@@ -115,11 +128,11 @@ def read_voice_roster(sources, issues):
             if name in roster or row["character_id"] in ids:
                 issues.append(dict(code="duplicate_voice_identity", speaker=name))
             ids.add(row["character_id"])
-            roster[name] = row
+            roster[name] = dict(row, profile_sha256=source.get("sha256"))
     return roster
 
 
-def voice_contract(dialogue, sources=(), sound=None):
+def voice_contract(dialogue, sources=(), sound=None, *, manifest=None, locks=None):
     """Project roster -> local speaking roles -> one verbatim profile per audible role."""
     issues = []
     expected = {}
@@ -131,15 +144,14 @@ def voice_contract(dialogue, sources=(), sound=None):
             issues.append(dict(code="inconsistent_dialogue_voice", id=event["id"], speaker=name))
 
     profiles = [s for s in sources if s.get("kind") == "voice_profiles"]
+    exceptions = (manifest or {}).get("voice_exceptions", [])
+    if not isinstance(exceptions, list) or (exceptions and not profiles):
+        issues.append(dict(code="invalid_voice_exceptions"))
+        exceptions = []
     if profiles:
         from g7_validation import _validate_evidence_refs
-        # Use the same SOURCE numbering and permitted line windows as the external review.
-        catalog = {}
-        for number, item in enumerate(sources, 1):
-            if item.get("kind") != "voice_profiles":
-                span = item.get("line_range")
-                catalog[f"SOURCE-{number:02d}"] = dict(kind="source", allowed_line_range=span,
-                                                        line_count=span[1] if span else len(item["content"].splitlines()))
+        from voice_continuity import source_catalog, validate_exceptions
+        catalog = source_catalog(sources)
         roster = read_voice_roster(profiles, issues)
         for name, profile in expected.items():
             if name not in roster:
@@ -153,6 +165,12 @@ def voice_contract(dialogue, sources=(), sound=None):
                     _validate_evidence_refs(roster[name]["source_refs"], catalog, "voice_profile")
                 except ValueError as exc:
                     issues.append(dict(code="voice_source_locator_invalid", speaker=name, detail=str(exc)))
+        approved = validate_exceptions(manifest, exceptions, roster, catalog, issues)
+        if locks is not None:
+            for name in expected.keys() & roster.keys():
+                row = roster[name]
+                actual = (row["version"], row["profile_sha256"])
+                locks[name] = (row["character_id"], actual, approved.get(name, actual))
     if sound is not None:
         delivered = {}
         for name, profile in voice_lines(sound):
