@@ -1,4 +1,4 @@
-"""Write planned canvas prompts in playback order, with no video calls or automatic retries."""
+"""Write prompts in episode and playback order. List independent video candidates without submitting them."""
 import argparse
 import json
 import re
@@ -13,10 +13,12 @@ from clip_continuity import require_joins, state_joins, validate
 from clip_framing import edge_sizes, require_size_change, size_errors
 from episode_rhythm import episode_id_for_clip, read_plan
 from scene_plan import require, verify_projection
+from seam_gate import manifest_gate, scene_frontier
 
 
 def run_batch(registry, paths, *, codex="codex", timeout=900):
     """Only the named complete episodes. Episode order follows first mention, never filenames."""
+    group_ids, scene_files, manifest_paths = {}, {}, {}
     episodes, plans, scene_versions = {}, {}, {}
     for path in paths:
         data = direct.load(path)
@@ -31,66 +33,125 @@ def run_batch(registry, paths, *, codex="codex", timeout=900):
         require(plans.setdefault(episode, plan)["sha256"] == plan["sha256"], "inconsistent_episode_beats")
         require(clip not in episodes.setdefault(episode, {}), "duplicate_batch_clip:" + clip)
         require(data.get("delivery") == "model_prompt", "batch_requires_model_prompt:" + clip)
-        require(any(s.get("kind") == "scene_plan" for s in data.get("protected_files", [])),
-                "batch_requires_scene_plan:" + clip)
-        for member, version in verify_projection(path, data, plan).items():
+        projection = verify_projection(path, data, plan)
+        require(projection, "batch_requires_scene_plan:" + clip)
+        group_id = "scene:" + next(iter(projection))
+        proof = next(p for p in data["protected_files"] if p["kind"] == "scene_plan")
+        scene = direct.resolve(path.parent, proof["path"])
+        require(scene_files.setdefault(group_id, scene) == scene, "split_scene_ledger:" + clip)
+        group_ids[clip] = group_id
+        manifest_paths[clip] = path
+        for member, version in projection.items():
             require(scene_versions.setdefault(member, version) == version, "mixed_scene_versions:" + member)
         validate(data, [runtime.read_bound(path.parent, s) for s in data["source_files"]])
         episodes[episode][clip] = data
 
-    ordered = []
+    batches = {}
     for episode, group in episodes.items():
         order = plans[episode]["order"]
         require(set(group) == set(order), "batch_missing_clip:" + episode)
         sequence = [group[c] for c in order]
-        # A chapter number alone never establishes an edit.
-        link = sequence[0]["continuity"].get("previous_episode")
-        if link and (prior := plans.get(episode_id_for_clip(link["clip_id"]))):
-            last = prior["clips"][-1]
-            require(last["clip_id"] == link["clip_id"], "previous_episode_revision_or_order_mismatch")
-            require_size_change(last["clip_id"], order[0], last.get("last_size"),
-                                plans[episode]["clips"][0].get("first_size"))
         require_joins(state_joins(sequence))
-        ordered.extend(sequence)
+        groups = {}
+        for data in sequence:
+            groups.setdefault(group_ids[data["clip_id"]], []).append(data)
+        batches.update(groups)
 
-    direct.dispatch(SimpleNamespace(action="register", registry=registry, manifests=paths,
-                                    group="scene_batch", episode_complete=True))
-    results = []
-    for data in ordered:
-        clip, rev = data["clip_id"], data.get("revision", "legacy")
-        with closing(direct.connect(registry)) as db:
-            task = dict(direct.get_task(db, clip, rev))
-        row = dict(clip_id=clip, revision=rev, state=task["state"])
-        if task["state"] == "QUEUED":
-            outcome = runtime.run_direct(SimpleNamespace(registry=registry, clip=clip, revision=rev,
-                                                        parallel=1, timeout=timeout, codex=codex))
-            row.update({k: outcome[k] for k in ("state", "reason", "error") if k in outcome})
-            if "path" in outcome.get("g7_review_package", {}):
-                row["episode_package"] = outcome["g7_review_package"]["path"]
-        if row["state"] in {"G7_PENDING", "AWAITING_EPISODE_CLIPS", "AWAITING_EXTERNAL_G7"}:
-            directory = runtime.run_directory(registry, clip, rev, frozen_task=task)
-            final = direct.resolve(Path(task["manifest"]).parent, data["final"])
-            runtime.verified_packet(directory, final, direct.digest(final))
-            if any(f["kind"] == "model_prompt" for f in runtime.delivery_files(directory)):
-                # Older frozen prompts may only have received an advisory for a changed cut.
-                prompt = directory / "model_prompt.txt"
-                plan = plans[episode_id_for_clip(clip)]
-                edges = edge_sizes(data, prompt.read_text(encoding="utf-8-sig"), compact=True)
-                issues = list(size_errors(plan, data, edges))
-                if issues:
-                    row.update(state="MODEL_PROMPT_BLOCKED", errors=issues)
-                else:
-                    row["prompt"] = str(prompt)
-            else:
-                row["state"] = "MODEL_PROMPT_BLOCKED"
-        from seam_gate import manifest_gate
-        row["canvas_gate"] = manifest_gate(Path(task["manifest"]), data)
-        if row["canvas_gate"]["state"] not in ("FIRST", "FRAME_BOUND") and "prompt" in row:
-            row["draft_prompt"] = row.pop("prompt")
-        results.append(row)
-    return dict(clips=results, pending=[r["clip_id"] for r in results if "prompt" not in r and "draft_prompt" not in r],
+    ordered_paths = [manifest_paths[c] for plan in plans.values() for c in plan["order"]]
+    direct.dispatch(SimpleNamespace(action="register", registry=registry, manifests=ordered_paths,
+                                    group="scene_batch", batch_groups=group_ids, episode_complete=True))
+    written = {}
+    # Verified scenes are contiguous in the edit. One writer walks each episode in order.
+    # Revisit only a deferred handoff whose predecessor became available later in this call.
+    todo = list(batches)
+    while todo:
+        finished = set()
+        waiting = {}
+        for key in todo:
+            members = batches[key]
+            episode = episode_id_for_clip(members[0]["clip_id"])
+            rows = compile_group(registry, members, plans, codex, timeout)
+            written[key] = rows
+            if rows[0]["state"] == "AWAITING_PREVIOUS_EPISODE":
+                waiting[key] = episode_id_for_clip(rows[0]["previous"])
+            if any(row["state"] == "AWAITING_EXTERNAL_G7" for row in rows):
+                finished.add(episode)
+        todo = [key for key, previous in waiting.items() if previous in finished]
+
+    results, scenes = [], []
+    for key, rows in written.items():
+        results.extend(rows)
+        frontier = scene_frontier(scene_files[key], rows)
+        scenes.append(dict(group_id=key, clips=[r["clip_id"] for r in rows], **frontier))
+    deferred = [r for r in results if r["state"] in ("AWAITING_PREVIOUS_EPISODE", "AWAITING_GROUP_CLIP")]
+    return dict(clips=results, scene_groups=scenes, deferred=deferred,
+                canvas_ready=[g["next_clip"] for g in scenes if g["state"] == "READY"],
+                pending=[r["clip_id"] for r in results if "prompt" not in r and "draft_prompt" not in r],
                 canvas_pending=[r["clip_id"] for r in results if "prompt" not in r],
                 production_release=False)
+
+
+def compile_group(registry, members, plans, codex, timeout):
+    """Defer the dependent tail of one scene without stopping subsequent scenes."""
+    rows = []
+    blocked_by = None
+    for data in members:
+        clip = data["clip_id"]
+        if blocked_by:
+            row = dict(clip_id=clip, revision=data.get("revision", "legacy"),
+                       state="AWAITING_GROUP_CLIP", previous=blocked_by, reason="upstream_prompt_pending")
+        else:
+            try:
+                plan = plans[episode_id_for_clip(clip)]
+                link = data["continuity"].get("previous_episode")
+                if link and (prior := plans.get(episode_id_for_clip(link["clip_id"]))):
+                    last = prior["clips"][-1]
+                    require(last["clip_id"] == link["clip_id"], "previous_episode_revision_or_order_mismatch")
+                    require_size_change(last["clip_id"], clip, last.get("last_size"),
+                                        plan["clips"][0].get("first_size"))
+                row = compile_clip(registry, data, plan, codex, timeout)
+                if row["state"] == "AWAITING_PREVIOUS_EPISODE":
+                    row.update(previous=link["clip_id"], previous_revision=link["revision"])
+            except (ValueError, OSError, KeyError, TypeError, sqlite3.Error) as exc:
+                row = dict(clip_id=clip, revision=data.get("revision", "legacy"),
+                           state="BLOCKED", error=str(exc))
+            if "prompt" not in row and "draft_prompt" not in row:
+                blocked_by = clip
+        rows.append(row)
+    return rows
+
+
+def compile_clip(registry, data, plan, codex, timeout):
+    clip, rev = data["clip_id"], data.get("revision", "legacy")
+    with closing(direct.connect(registry)) as db:
+        task = dict(direct.get_task(db, clip, rev))
+    require(direct.digest(Path(task["manifest"])) == task["source_hash"], "registered_input_changed")
+    row = dict(clip_id=clip, revision=rev, state=task["state"])
+    if task["state"] == "QUEUED":
+        outcome = runtime.run_direct(SimpleNamespace(registry=registry, clip=clip, revision=rev,
+                                                    parallel=1, timeout=timeout, codex=codex))
+        row.update({k: outcome[k] for k in ("state", "reason", "error") if k in outcome})
+        if "path" in outcome.get("g7_review_package", {}):
+            row["episode_package"] = outcome["g7_review_package"]["path"]
+    if row["state"] in {"G7_PENDING", "AWAITING_EPISODE_CLIPS", "AWAITING_EXTERNAL_G7"}:
+        directory = runtime.run_directory(registry, clip, rev, frozen_task=task)
+        final = direct.resolve(Path(task["manifest"]).parent, data["final"])
+        runtime.verified_packet(directory, final, direct.digest(final))
+        if any(f["kind"] == "model_prompt" for f in runtime.delivery_files(directory)):
+            # Older frozen prompts may only have received an advisory for a changed cut.
+            prompt = directory / "model_prompt.txt"
+            edges = edge_sizes(data, prompt.read_text(encoding="utf-8-sig"), compact=True)
+            issues = list(size_errors(plan, data, edges))
+            if issues:
+                row.update(state="MODEL_PROMPT_BLOCKED", errors=issues)
+            else:
+                row["prompt"] = str(prompt)
+        else:
+            row["state"] = "MODEL_PROMPT_BLOCKED"
+    row["canvas_gate"] = manifest_gate(Path(task["manifest"]), data)
+    if row["canvas_gate"]["state"] not in ("FIRST", "FRAME_BOUND") and "prompt" in row:
+        row["draft_prompt"] = row.pop("prompt")
+    return row
 
 
 def main():

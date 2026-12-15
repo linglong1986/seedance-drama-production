@@ -78,6 +78,46 @@ def manifest_gate(path,data):
         return wait(str(e))
 
 
+def scene_frontier(scene, rows):
+    """Report at most one new canvas candidate. A submitted take never queues itself again."""
+    try:
+        ledger = scene.with_suffix(".handoffs.json")
+        records = {}
+        if ledger.exists():
+            log = read(ledger)
+            require(log["scene_sha256"] == digest(scene), "scene_changed_review_again")
+            records = log["clips"]
+        order = [row["clip_id"] for row in rows]
+        require(order == [item["clip_id"] for item in read(scene)["clips"]], "scene_order_mismatch")
+        require(isinstance(records, dict) and set(records) <= set(order), "invalid_scene_records")
+        for i, row in enumerate(rows):
+            clip = row["clip_id"]
+            gate = row.get("canvas_gate", {})
+            expected = "FRAME_BOUND" if i else "FIRST"
+            if gate.get("state") != expected:
+                return wait(gate.get("reason") or gate.get("state") or row["state"], next_clip=clip)
+            if "prompt" not in row:
+                return wait(row["state"], next_clip=clip)
+            if clip not in records:
+                require(records.keys().isdisjoint(order[i+1:]), "out_of_order_scene_record")
+                return dict(state="READY", next_clip=clip)
+            rec = records[clip]
+            if not rec.get("video"):
+                return wait("awaiting_video", next_clip=clip)
+            if rec.get("accepted") is not True:
+                return wait("continuity_review_required", next_clip=clip)
+            if i:
+                require(rec.get("used_frame_sha256") == gate["sha256"], "stale_chain:" + clip)
+            # The following clip's gate verifies this take. The last take has no successor.
+            if i == len(rows) - 1:
+                review = read(scene.parent / rec["review"])[rec["group"]][clip]
+                reviewed(scene.parent / rec["scan"], rec["group"], clip,
+                         scene.parent / rec["video"], review, rec["sha256"])
+        return dict(state="COMPLETE", next_clip=None)
+    except (OSError, KeyError, ValueError, TypeError, IndexError, AttributeError) as exc:
+        return wait(str(exc), next_clip=None)
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("scene",type=Path)

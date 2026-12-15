@@ -816,7 +816,7 @@ def run_direct(args):
         task = dict(direct.get_task(db, args.clip, args.revision))
         episode = episode_id_for_clip(args.clip)
         check_series_voices(db, {episode})
-        if waiting := check_handoff(db, args.registry, episode):
+        if waiting := check_handoff(db, args.registry, episode, writing=task):
             return dict(state="AWAITING_PREVIOUS_EPISODE", reason=waiting, clip_id=args.clip,
                         revision=args.revision, production_release=False)
     manifest = Path(task["manifest"])

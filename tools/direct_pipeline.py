@@ -608,9 +608,10 @@ def dispatch(args):
                     old_data = load(old_manifest)
                     if resolve(old_manifest.parent, old_data["final"]) == resolve(path.parent, data["final"]):
                         raise ValueError("revision_output_path_reused")
+                group_id = getattr(args, "batch_groups", {}).get(data["clip_id"], args.group)
                 db.execute("""INSERT OR IGNORE INTO direct_tasks
                     (clip,revision,manifest,source_hash,group_id,state) VALUES (?,?,?,?,?,'QUEUED')""",
-                    (data["clip_id"], rev, str(path.resolve()), digest(path), args.group))
+                    (data["clip_id"], rev, str(path.resolve()), digest(path), group_id))
                 episodes.add(episode_id_for_clip(data["clip_id"]))
                 register_handoff(db, data, rev, plan)
             check_series_voices(db, episodes)
@@ -633,7 +634,10 @@ def dispatch(args):
             running = db.execute("SELECT COUNT(*) FROM direct_tasks WHERE state='RUNNING'").fetchone()[0]
             task = None
             if running < args.parallel:
-                candidates = db.execute("""SELECT * FROM direct_tasks WHERE state='QUEUED' AND group_id NOT IN
+                candidates = db.execute("""SELECT * FROM direct_tasks AS q WHERE state='QUEUED'
+                    AND (q.group_id NOT LIKE 'scene:%' OR NOT EXISTS (
+                        SELECT 1 FROM direct_tasks t WHERE t.group_id LIKE 'scene:%' AND t.state='RUNNING'))
+                    AND group_id NOT IN
                     (SELECT group_id FROM direct_systemic GROUP BY group_id,code HAVING COUNT(DISTINCT clip)>=2)
                     ORDER BY rowid""").fetchall()
                 task = next((row for row in candidates if not getattr(args, "clip", None) or

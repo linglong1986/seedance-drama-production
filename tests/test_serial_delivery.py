@@ -154,6 +154,40 @@ class LocalChain(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"FAIL_SUBTITLES"):
                 gate.check(self.scene,"B")
 
+    def test_group_advances_only_one_clip_after_review_and_binding(self):
+        self.setup_scan("NOT_SEEN")
+        rows = [dict(clip_id=c, state="G7_PENDING", canvas_gate=gate.check(self.scene, c),
+                     prompt=c+".txt") for c in "ABC"]
+        def progress():
+            return gate.scene_frontier(self.scene, rows)
+
+        self.assertEqual(progress()["state"], "WAIT")
+        rec = self.mask()
+        self.log["links"]["B"] = dict(sha256=rec["sha256"], reviewed=True, frame="AB.json")
+        put(self.ledger, self.log)
+        rows[1]["canvas_gate"] = gate.check(self.scene, "B")
+        self.assertEqual(progress()["reason"], "READY_TO_BIND")
+        data = dict(clip_id="B", assets=[dict(sha256=rec["sha256"], asset_type="still", kind="scene",
+                    approval_status="APPROVED", mapping_status="CONFIRMED",
+                    reference_role=frame.ROLE, reference="@image2")])
+        rows[1]["canvas_gate"] = gate.check(self.scene, "B", data)
+        self.assertEqual(progress(), dict(state="READY", next_clip="B"))
+        self.log["clips"]["B"] = {"in_progress": True}
+        put(self.ledger, self.log)
+        self.assertEqual(progress(), dict(state="WAIT", reason="awaiting_video", next_clip="B"))
+
+    def test_last_take_checked_before_group_completion(self):
+        put(self.scene, dict(clips=[dict(clip_id="A")]))
+        self.setup_scan("NOT_SEEN")
+        rows = [dict(clip_id="A", canvas_gate=gate.check(self.scene, "A"), prompt="A.txt")]
+        result = gate.scene_frontier(self.scene, rows)
+        self.assertEqual(result, dict(state="COMPLETE", next_clip=None))
+        self.rev["E"]["A"]["burned"] = "FOUND"
+        put(self.review, self.rev)
+        result = gate.scene_frontier(self.scene, rows)
+        self.assertEqual(result["state"], "WAIT")
+        self.assertIn("FAIL_SUBTITLES", result["reason"])
+
     def test_file_changed(self):
         self.setup_scan("NOT_SEEN")
         self.v.write_bytes(b"broken")

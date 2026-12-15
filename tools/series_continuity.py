@@ -73,7 +73,7 @@ def check_series_voices(db, episodes):
 
 
 def register_handoff(db, data, revision, plan):
-    """A single entry clip controls the whole episode, including out-of-order workers."""
+    """The opening clip declares the inter-episode handoff for writing and final export."""
     episode = episode_id_for_clip(data["clip_id"])
     link = data.get("continuity", {}).get("previous_episode")
     current = db.execute("""SELECT l.*, t.state FROM direct_episode_links l
@@ -104,8 +104,28 @@ def register_handoff(db, data, revision, plan):
                (episode, data["clip_id"], revision, previous))
 
 
-def check_handoff(db, registry, episode):
-    """Only an explicitly bound predecessor gates a run. Never infer order from filenames."""
+def independent_scene(entry_path, entry, writing):
+    """Only disjoint, verified scenes in the same edit can be written ahead of the entry."""
+    import direct_pipeline as direct
+    from episode_rhythm import read_plan
+    from scene_plan import verify_projection
+
+    if writing["clip"] == entry["clip_id"]:
+        return False
+    path = Path(writing["manifest"])
+    if direct.digest(path) != writing["source_hash"]:
+        raise ValueError("registered_input_changed")
+    current = direct.load(path)
+    first_plan, plan = read_plan(entry_path, entry), read_plan(path, current)
+    if not first_plan or not plan or first_plan["sha256"] != plan["sha256"]:
+        return False
+    opening = verify_projection(entry_path, entry, first_plan)
+    scene = verify_projection(path, current, plan)
+    return bool(opening and scene and opening.keys().isdisjoint(scene))
+
+
+def check_handoff(db, registry, episode, *, writing=None):
+    """Only a proven independent writing job can proceed before the episode handoff."""
     import direct_pipeline as direct
     from direct_runtime import _episode_task_bundles
 
@@ -117,6 +137,8 @@ def check_handoff(db, registry, episode):
     if direct.digest(path) != anchor["source_hash"]:
         raise ValueError("registered_input_changed")
     data = direct.load(path)
+    if writing is not None and independent_scene(path, data, writing):
+        return
     link = data["continuity"]["previous_episode"]
     previous = anchor["predecessor"]
     args = SimpleNamespace(registry=registry, episode=previous, clip=link["clip_id"], revision=link["revision"])
