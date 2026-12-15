@@ -16,6 +16,30 @@ import direct_runtime as runtime
 import model_prompt
 import scene_plan
 from direct_batch import run_batch
+from scene_cuts import plan_cuts
+
+
+class SceneCutTests(unittest.TestCase):
+    def test_multiple_camera_beats_fit_in_one_generation(self):
+        self.assertEqual(plan_cuts([3, 6, 9, 12], max_s=12), [[0, 12]])
+
+    def test_choose_fewest_generations_and_avoid_a_fragment(self):
+        self.assertEqual(plan_cuts([5, 9, 14, 19], min_s=4, max_s=15), [[0, 9], [9, 19]])
+        # Taking the last available cut at 9 would leave only four seconds.
+        self.assertEqual(plan_cuts([6, 9, 13], min_s=5, max_s=10), [[0, 6], [6, 13]])
+
+    def test_no_cut_in_the_middle_of_a_protected_action(self):
+        with self.assertRaisesRegex(ValueError, "no_feasible_scene_cut"):
+            plan_cuts([3, 14, 17], max_s=10)
+        self.assertEqual(plan_cuts([4.1, 8.2, 12.3], min_s=4.1, max_s=4.1),
+                         [[0, 4.1], [4.1, 8.2], [8.2, 12.3]])
+
+    def test_invalid_cut_inputs_do_not_reorder_beats(self):
+        for ends in ([], [0, 1], [6, 5], [6, 6], [1, "NaN"], ["bad"]):
+            with self.assertRaises(ValueError):
+                plan_cuts(ends, max_s=12)
+        with self.assertRaises(ValueError):
+            plan_cuts([5], max_s=4, min_s=6)
 
 
 class SceneTests(unittest.TestCase):
@@ -96,6 +120,7 @@ class SceneTests(unittest.TestCase):
             tight, wide = list(continuity.camera_views(data))
             self.assertIn("台角在画中", tight)
             self.assertNotIn("罗姨", tight)
+            self.assertIn("姚宁在柜台西侧，罗姨在柱旁", wide)
             self.assertIn(expected, wide)
             self.assertEqual(data["continuity"]["states"]["罗姨"]["in"], "柱旁")
 
@@ -104,7 +129,10 @@ class SceneTests(unittest.TestCase):
         self.rows[1]["changes"]["姚宁"] = [dict(at_s=4, to="门口", ref="SOURCE-04#L16")]
         data = direct.load(self.paths[1])
         data["continuity"] = scene_plan.project(self.plan)["E03-02"]
-        self.assertIn("姚宁在画右", list(continuity.camera_views(data))[1])
+        view = list(continuity.camera_views(data))[1]
+        self.assertIn("姚宁在画右", view)
+        self.assertIn("姚宁在门口", view)
+        self.assertNotIn("柜台西侧", view)
         self.assertEqual(data["continuity"]["states"]["姚宁"]["in"], "柜台西侧")
 
     def test_standing_behind_the_camera_cannot_be_declared_visible(self):
@@ -219,6 +247,7 @@ class SceneTests(unittest.TestCase):
             self.assertIn("末镜落幅用中景" if clip == "E03-01" else "首镜起幅用近景", packet)
             self.assertNotIn("姚宁开口", packet)
             self.assertNotIn("scene.json", packet)
+            self.assertIn("姚宁在柜台西侧，罗姨在柜台北侧。姚宁在画左", packet)
             self.assertIn("姚宁在画左，罗姨在画右", packet)
             if clip == "E03-01":
                 self.assertNotIn("罗姨迎着她的目光开口", packet)

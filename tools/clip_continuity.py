@@ -47,11 +47,13 @@ def camera_views(data):
         x, y = point(view["from"])
         tx, ty = point(view["toward"])
         dx, dy = tx - x, ty - y
-        projected = []
+        projected, locations = [], []
         for name in view["show"]:
             track = spec["states"].get(name)
             mark = _state(track, shots[shot]) if track else name
             u, v = point(mark)
+            if track:
+                locations.append(name + "在" + mark)
             depth = (u - x) * dx + (v - y) * dy
             _check(depth > 0, "behind_camera", shot + ":" + name)
             screen = ((u - x) * dy - (v - y) * dx) / depth
@@ -60,7 +62,8 @@ def camera_views(data):
         projected.sort()
         near = "、".join(row[3] for row in sorted(projected, key=lambda r: r[1]))
         order = "，由近到远为" + near if len(set(p[1] for p in projected)) == len(projected) > 1 else ""
-        yield f"{shot}，{view['camera']}起幅，" + "，".join(p[2] for p in projected) + order
+        placement = "，".join(locations) + "。" if locations else ""
+        yield f"{shot}，{view['camera']}起幅，" + placement + "，".join(p[2] for p in projected) + order
 
 
 def validate(data, sources):
