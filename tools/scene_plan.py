@@ -8,7 +8,7 @@ import direct_pipeline as direct
 from asset_delivery import verify, write_new
 from asset_library import fingerprint
 from clip_continuity import validate, writer_brief
-from clip_framing import conflicting_plan
+from clip_framing import scene_sizes
 from direct_runtime import read_bound
 from episode_rhythm import read_plan
 from voice_continuity import episode_voice_conflicts
@@ -107,8 +107,6 @@ def plan_scene(path, manifests, *, write=False):
             pos = plan["order"].index(clip)
             require(plan["order"][pos:pos + len(cards)] == list(cards), "scene_order_mismatch")
         require(plan["sha256"] == plan_hash, "inconsistent_episode_beats")
-        if conflict := conflicting_plan(plan, clip):
-            raise ValueError(conflict)
         existing = data.setdefault("continuity", {})
         for k, value in card.items():
             require(k not in existing or existing[k] == value, f"scene_conflicts_with_lock:{clip}:{k}")
@@ -133,7 +131,7 @@ def plan_scene(path, manifests, *, write=False):
             require(not output.exists() and output.resolve() != direct.resolve(manifest.parent, data["final"]),
                     "new_scene_manifest_required:" + str(output))
         outputs[output] = data
-        briefs[clip] = writer_brief(data)
+        briefs[clip] = writer_brief(data, plan)
     require(not episode_voice_conflicts(bundles), "inconsistent_scene_voice")
     if write:
         for output, data in outputs.items():
@@ -154,6 +152,7 @@ def verify_projection(path, data, plan):
     require(plan and plan["edit"] == "whole_clips" and clip in cards, "scene_binding_mismatch")
     pos = plan["order"].index(clip) - list(cards).index(clip)
     require(pos >= 0 and plan["order"][pos:pos + len(cards)] == list(cards), "scene_order_mismatch")
+    scene_sizes(plan, data)
     require(shared_signature(scene, data) == proofs[0].get("shared_sha256"), "scene_asset_changed:" + clip)
     require(all(data["continuity"].get(k) == v for k, v in cards[clip].items()),
             "scene_projection_changed:" + clip)

@@ -10,7 +10,8 @@ from types import SimpleNamespace
 import direct_pipeline as direct
 import direct_runtime as runtime
 from clip_continuity import require_joins, state_joins, validate
-from episode_rhythm import read_plan
+from clip_framing import edge_sizes, require_size_change, size_errors
+from episode_rhythm import episode_id_for_clip, read_plan
 from scene_plan import require, verify_projection
 
 
@@ -42,6 +43,13 @@ def run_batch(registry, paths, *, codex="codex", timeout=900):
         order = plans[episode]["order"]
         require(set(group) == set(order), "batch_missing_clip:" + episode)
         sequence = [group[c] for c in order]
+        # A chapter number alone never establishes an edit.
+        link = sequence[0]["continuity"].get("previous_episode")
+        if link and (prior := plans.get(episode_id_for_clip(link["clip_id"]))):
+            last = prior["clips"][-1]
+            require(last["clip_id"] == link["clip_id"], "previous_episode_revision_or_order_mismatch")
+            require_size_change(last["clip_id"], order[0], last.get("last_size"),
+                                plans[episode]["clips"][0].get("first_size"))
         require_joins(state_joins(sequence))
         ordered.extend(sequence)
 
@@ -64,7 +72,15 @@ def run_batch(registry, paths, *, codex="codex", timeout=900):
             final = direct.resolve(Path(task["manifest"]).parent, data["final"])
             runtime.verified_packet(directory, final, direct.digest(final))
             if any(f["kind"] == "model_prompt" for f in runtime.delivery_files(directory)):
-                row["prompt"] = str(directory / "model_prompt.txt")
+                # Older frozen prompts may only have received an advisory for a changed cut.
+                prompt = directory / "model_prompt.txt"
+                plan = plans[episode_id_for_clip(clip)]
+                edges = edge_sizes(data, prompt.read_text(encoding="utf-8-sig"), compact=True)
+                issues = list(size_errors(plan, data, edges))
+                if issues:
+                    row.update(state="MODEL_PROMPT_BLOCKED", errors=issues)
+                else:
+                    row["prompt"] = str(prompt)
             else:
                 row["state"] = "MODEL_PROMPT_BLOCKED"
         results.append(row)

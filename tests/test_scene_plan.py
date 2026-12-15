@@ -47,6 +47,44 @@ class SceneTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "new_scene_manifest_required"):
             self.bind()
 
+    def test_split_requires_explicit_different_sizes_before_writing(self):
+        beats = self.root / "beats.json"
+        plan = direct.load(beats)
+        for size, code in [("中景", "same_planned_shot_size"), (None, "missing_planned_shot_size")]:
+            if size:
+                plan["clips"][1]["first_size"] = size
+            else:
+                del plan["clips"][1]["first_size"]
+            direct.write(beats, plan)
+            for path in self.paths:
+                data = direct.load(path)
+                next(s for s in data["source_files"] if s["kind"] == "episode_beats")["sha256"] = direct.digest(beats)
+                direct.write(path, data)
+            with self.assertRaisesRegex(ValueError, code + ":E03-01:E03-02"):
+                self.bind()
+            self.assertFalse(list(self.root.glob("*.planned.json")))
+
+    def test_execution_and_compact_prompt_cannot_erase_the_change(self):
+        path = self.bind()[1]
+        data = direct.load(path)
+        candidate = self.root / data["final"]
+        original = candidate.read_text()
+        compact = (self.root / "E03-02.model.txt").read_text()
+        for size in ("中景", "侧拍"):
+            candidate.write_text(original.replace("台角近景", "台角" + size))
+            self.assertTrue(any(e["code"].startswith("boundary_size_") for e in direct.check(path)["errors"]))
+            result = model_prompt.inspect_pair(data, original, compact.replace("台角近景", "台角" + size))
+            self.assertIn("model_boundary_size_changed:first:shot-01", result["errors"])
+
+    def test_moving_shot_uses_only_the_frame_at_the_cut(self):
+        path = self.bind()[0]
+        data = direct.load(path)
+        candidate = self.root / data["final"]
+        original = candidate.read_text()
+        for sizes, ok in (("起幅近景，落幅中景", True), ("起幅中景，落幅近景", False)):
+            candidate.write_text(original.replace("双人中景", sizes))
+            self.assertEqual(not direct.check(path)["errors"], ok)
+
     def test_angular_projection_respects_camera_depth_and_crop(self):
         self.plan["marks"].update(南侧=[0, -3], 北侧=[0, 3], 东侧=[3, 0], 柱旁=[1, 0])
         self.plan["initial"]["罗姨"] = "柱旁"
@@ -178,6 +216,7 @@ class SceneTests(unittest.TestCase):
             clip = direct.load(directory / "manifest.json")["clip_id"]
             seen.append(clip)
             self.assertIn("本段接戏", packet)
+            self.assertIn("末镜落幅用中景" if clip == "E03-01" else "首镜起幅用近景", packet)
             self.assertNotIn("姚宁开口", packet)
             self.assertNotIn("scene.json", packet)
             self.assertIn("姚宁在画左，罗姨在画右", packet)

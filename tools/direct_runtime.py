@@ -312,7 +312,7 @@ def clip_contract(data):
     return {k: v for k, v in data.items() if k not in {"design", "final", "rule_refs", "creation_rule_mode"}}
 
 
-def creation_prompt(data, sources, rules, *, audit=None):
+def creation_prompt(data, sources, rules, *, audit=None, plan=None):
     """Render the model input without mutating the source bindings or G7 evidence."""
     contract = clip_contract(data)
     # Keep the index in G7 evidence only. The writer already has the checked upload rows.
@@ -370,10 +370,12 @@ def creation_prompt(data, sources, rules, *, audit=None):
         performance += ("画内发声动作先写姓名紧跟开口动作，再交代看谁。同框听者的无声反应另写，画外声、心声和旁白不借用画内人口型。"
                         "对照说话时的物件状态，区分事实、误解和谎言。")
     if data.get("continuity", {}).get("anchors"):
+        performance += ("切点保持人物位置、持物与动作进度，主体在画面中的大小和取景边界要明显改变，换机位不能替代换景别。"
+                        "在十五栏【光学与景别】和送模稿对应镜号同行写明景别。推拉镜头分别明写起幅和落幅的景别。")
         # Keep the negative examples and other clips' states out of the writer packet.
         contract["continuity"] = {k: v for k, v in data["continuity"].items()
                                   if k not in {"cues", "anchors", "in", "out", "retired_assets", "marks", "views"}}
-        contract["continuity"]["本段接戏"] = clip_continuity.writer_brief(data)
+        contract["continuity"]["本段接戏"] = clip_continuity.writer_brief(data, plan)
         performance += ("先按本段接戏排动作，把各镜起幅的可见方位写进对应镜。逐字保留同场固定短语、首帧和落幅，十五栏分别放在对应栏目、"
                         "【首帧与站位】和【正向锁定】，送模稿放在对应首末镜。逐句接戏短语逐字写入本镜动作行，"
                         "十五栏动作窗覆盖指定时刻。镜外状态留在设计里，不提前揭示。字段、行号和检查记录不进正文。")
@@ -871,7 +873,7 @@ def run_direct(args):
         coverage_sha256 = direct.digest(coverage_path)
         contract = clip_contract(data)
         selection = {}
-        packet_text = creation_prompt(data, sources, rules, audit=selection)
+        packet_text = creation_prompt(data, sources, rules, audit=selection, plan=plan)
         schema = CREATION_SCHEMA
         guide = None
         if data.get("delivery") == "model_prompt":

@@ -213,7 +213,10 @@ def inspect_pair(data, original, model):
         after = edge_sizes(data, model, compact=True)
         for side, edge in before.items():
             if edge["size"] and edge["size"] != after[side]["size"]:
-                warnings.append(f"model_boundary_size_requires_review:{side}:{edge['shot_id']}")
+                if any(p.get("kind") == "scene_plan" for p in data.get("protected_files", [])):
+                    errors.append(f"model_boundary_size_changed:{side}:{edge['shot_id']}")
+                else:
+                    warnings.append(f"model_boundary_size_requires_review:{side}:{edge['shot_id']}")
     if src_speech != dst_speech or len(src_speech) < len(data["dialogue"]):
         errors.append("model_speech_or_delivery_changed")
     voices = [r for r in rows(parts["声音"]) if VOICE_LINE.match(r)]

@@ -47,7 +47,7 @@ python tools/scene_plan.py examples/E03/scene.json examples/E03/E03-01.json exam
 
 切近让人看清两人的神情。下一段别再演一遍挽臂、抬眼。回片时对照切前最后几帧和切后最初几帧，核对运动方向、动作进度、眼神、表情余韵和声音。换景别能减少同构图硬切的跳感，编码掉帧和帧率问题另查。
 
-[《试工最后一天》节拍表](examples/E03/beats.json)演示可选的 `last_size` 与 `first_size`。完整直拼时，计划两端明写相同景别会在生成前报错。整集检查另从两份执行稿提取景别作对照。缺播序或有重剪时按实际剪辑表逐对核实。见[检查说明](seedance-g7-reviewer/references/review-pack-export.md)。
+[《试工最后一天》节拍表](examples/E03/beats.json)演示可选的 `last_size` 与 `first_size`。新同场批量流程由 Skill 在编译前填齐每个直拼切点的两侧景别。相同或缺失会在创作前报错。执行稿和画布提示词都须保留切点景别，偏离计划或无法定位时不交付该段送模稿。旧清单中两端明写相同景别也会在生成前报错。整集检查另从两份执行稿提取景别作对照。缺播序或有重剪时按实际剪辑表逐对核实。见[检查说明](seedance-g7-reviewer/references/review-pack-export.md)。
 
 ## 微表情和当句语气怎样写
 

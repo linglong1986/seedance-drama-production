@@ -31,6 +31,35 @@ def conflicting_plan(plan, clip):
             return f"same_planned_shot_size:{before}:{after}:{size}"
 
 
+def require_size_change(before, after, landing, opening):
+    if not landing or not opening:
+        raise ValueError(f"missing_planned_shot_size:{before}:{after}")
+    if landing == opening:
+        raise ValueError(f"same_planned_shot_size:{before}:{after}:{landing}")
+
+
+def scene_sizes(plan, data):
+    """Require both sides of each direct cut, including cuts between separate scenes."""
+    clip = data["clip_id"]
+    for side, (size, neighbour, other) in planned_edges(plan, clip).items():
+        if side == "first":
+            require_size_change(neighbour, clip, other, size)
+        else:
+            require_size_change(clip, neighbour, size, other)
+    row = plan["clips"][plan["order"].index(clip)]
+    if data["continuity"].get("previous_episode") and not row.get("first_size"):
+        raise ValueError("missing_episode_opening_size:" + clip)
+    return {side: row[side + "_size"] for side in ("first", "last") if row.get(side + "_size")}
+
+
+def size_errors(plan, data, edges):
+    for side, expected in scene_sizes(plan, data).items():
+        edge = edges[side]
+        if edge["size"] != expected:
+            yield dict(code="boundary_size_differs_from_plan" if edge["size"] else "boundary_size_unresolved",
+                       side=side, shot_id=edge["shot_id"], expected=expected, actual=edge["size"])
+
+
 def edge_sizes(data, text, *, compact=False):
     """Use shot identities, never row order, angle numbers, or arbitrary action prose."""
     if not compact:

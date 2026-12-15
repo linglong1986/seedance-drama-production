@@ -3,7 +3,7 @@ import math
 import re
 from pathlib import Path
 
-from clip_framing import SHOT_ROW
+from clip_framing import SHOT_ROW, scene_sizes
 from direct_dialogue import (CANONICAL, NATURAL, QUOTE, TIME_WINDOW, VOICE_LINE,
                              align_split_dialogue, dialogue_records, sections_of, shot_number)
 from g7_validation import _validate_evidence_refs
@@ -237,12 +237,15 @@ def check_registered(db, data, plan):
     require_joins(state_joins([*ordered, data]), clip)
 
 
-def writer_brief(data):
+def writer_brief(data, plan=None):
     """A short, positive brief for an isolated writer. No future clips or banned imagery."""
     spec = data["continuity"]
     anchors = spec["anchors"]
     lines = ["同场固定：" + "。".join(anchors["fixed"]),
              "首帧已经成立：" + anchors["first"]]
+    sizes = scene_sizes(plan, data) if plan else {}
+    if "first" in sizes:
+        lines.append("首镜起幅用" + sizes["first"] + "，直接接住上一拍。")
     lines.extend(camera_views(data))
     voices = {d["id"]: d for d in data["dialogue"]}
     for cue in spec.get("cues", []):
@@ -254,6 +257,8 @@ def writer_brief(data):
         if cue.get("requires"):
             when += "，此刻" + "、".join(k + "为" + v for k, v in cue["requires"].items())
         lines.append(f"{cue['shot_id']}，{when}：" + cue["cue"])
+    if "last" in sizes:
+        lines.append("末镜落幅用" + sizes["last"] + "，在此景别完成切出。")
     lines.append("末镜落幅：" + anchors["last"])
     return lines
 

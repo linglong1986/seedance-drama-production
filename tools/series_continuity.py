@@ -132,6 +132,18 @@ def check_handoff(db, registry, episode):
     last = next(b for b in bundles if b["clip_id"] == report["order"][-1])
     if (last["clip_id"], last["revision"]) != (link["clip_id"], link["revision"]):
         raise ValueError("previous_episode_revision_or_order_mismatch")
+    if any(p.get("kind") == "scene_plan" for p in data.get("protected_files", [])):
+        from clip_framing import edge_sizes, require_size_change
+        from direct_runtime import delivery_files
+        from episode_rhythm import read_plan
+        # When continuing a previously frozen episode use the actual copy-ready prompt.
+        compact = last["manifest"].get("delivery") == "model_prompt"
+        if compact and not any(f["kind"] == "model_prompt" for f in delivery_files(last["directory"])):
+            return "previous_episode_prompt_blocked"
+        source = last["directory"] / "model_prompt.txt" if compact else last["final_path"]
+        ends = edge_sizes(last["manifest"], source.read_text(encoding="utf-8-sig"), compact=compact)
+        first = read_plan(path, data)["clips"][0]
+        require_size_change(last["clip_id"], data["clip_id"], ends["last"]["size"], first.get("first_size"))
     from clip_continuity import require_joins, state_joins
     joins = state_joins([last["manifest"], data])
     if link.get("gap_refs") or last["manifest"]["continuity"]["out"] != data["continuity"]["in"]:

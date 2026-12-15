@@ -18,7 +18,7 @@ from direct_dialogue import (CANONICAL, HEADINGS, NATURAL, QUOTE, SHOT, TIME_WIN
                              reversed_onsets, sections_of, shot_number, shots_of, unrecognized_speech,
                              voice_contract, voice_lines, voice_metadata_fields)
 from voice_continuity import check_mixed_lines, mixed_voice_maps
-from clip_framing import conflicting_plan, edge_sizes, framing_review
+from clip_framing import conflicting_plan, edge_sizes, framing_review, size_errors
 from creation_rules import rule_mode, select_rules
 import clip_continuity
 from direct_performance import delivery_review, design_notice, performance_diagnostics, trigger_review
@@ -252,14 +252,16 @@ def check(manifest, *, frozen_review=False):
         sections = dict(parts)
         if plan and plan["edit"] == "whole_clips":
             result["framing"] = edge_sizes(data, text)
-            review.extend(framing_review(plan, data["clip_id"], result["framing"]))
 
         voice_sources = []
         if (any(item.get("kind") == "voice_profiles" for item in data["source_files"])
                 or any("voice_bindings" in item for item in data["assets"])):
             voice_sources = [read_bound(base, item) for item in data["source_files"]]
         from scene_plan import verify_projection
-        verify_projection(manifest, data, plan)
+        if verify_projection(manifest, data, plan):
+            errors.extend(size_errors(plan, data, result["framing"]))
+        elif "framing" in result:
+            review.extend(framing_review(plan, data["clip_id"], result["framing"]))
         if {"states", "cues", "anchors"} & data["continuity"].keys():
             sources = voice_sources or [read_bound(base, item) for item in data["source_files"]]
             clip_continuity.validate(data, sources)
