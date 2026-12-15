@@ -10,6 +10,7 @@ from direct_dialogue import (HEADINGS, NATURAL, QUOTE, TIME_WINDOW, VOICE_LINE, 
                              mask_visual_quotes, reversed_onsets, sections_of, unrecognized_speech,
                              voice_contract, voice_lines, voice_metadata_fields)
 from clip_framing import SHOT_ROW, edge_sizes
+from take_binding import CANVAS_STATES
 from direct_performance import trigger_review
 from direct_pipeline import action_time_errors, unapproved_angles, unbound_tags, check, digest, load, resolve, subtitle_policy_is_explicit, write
 
@@ -277,13 +278,13 @@ def inspect_pair(data, original, model):
                 production_release=False)
 
 
-def save_delivery(directory, data, candidate, value, guide, *, gate=None):
+def save_delivery(directory, data, candidate, value, guide, *, gate):
     """Additional files belong to this run only. The fifteen-column source stays intact."""
     from asset_delivery import require_production_rows
     require_production_rows(data["assets"])
     text = (value.strip() if isinstance(value, str) else "") + "\n"
     report = inspect_pair(data, candidate.read_text(encoding="utf-8"), text)
-    if gate and gate["state"] in {"WAIT", "READY_TO_BIND"}:
+    if gate["state"] not in CANVAS_STATES:
         report.update(delivery_state="DRAFT", canvas_gate=gate, submission_allowed=False)
     report.update(source_review=load(directory / "check.json")["review_required"],
                   candidate_sha256=digest(candidate),
@@ -301,8 +302,11 @@ def save_delivery(directory, data, candidate, value, guide, *, gate=None):
     write(bindings, {**load(bindings), "delivery_files": records})
     if report["errors"]:
         return {"status": "BLOCKED", "errors": report["errors"]}
-    return {"status": "REVIEW_REQUIRED", "path": str(directory / "model_prompt.txt"),
-            "sha256": report["model_prompt_sha256"], "review": report["review"]}
+    result = dict(sha256=report["model_prompt_sha256"], review=report["review"])
+    path = str(directory / "model_prompt.txt")
+    if gate["state"] not in CANVAS_STATES:
+        return dict(result, status="DRAFT", draft_path=path, submission_allowed=False)
+    return dict(result, status="REVIEW_REQUIRED", path=path)
 
 
 def main():
@@ -314,7 +318,7 @@ def main():
     if any(issue["code"] == "legacy_visual_review_only" for issue in result["review_required"]):
         result["errors"].append({"code": "legacy_visual_requires_migration"})
         result.update(decision="FAIL", deterministic_pass=False)
-    if not result["errors"]:
+    if result["decision"] != "FAIL":
         source_review = result["review_required"]
         data = load(args.manifest)
         final = resolve(args.manifest.parent, data["final"])
@@ -323,7 +327,7 @@ def main():
         result.update(candidate_sha256=digest(final), model_prompt_sha256=digest(args.model_prompt),
                       source_review=source_review)
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return int(bool(result["errors"]))
+    return int(bool(result["errors"]) or result.get("decision") == "FAIL")
 
 
 if __name__ == "__main__":

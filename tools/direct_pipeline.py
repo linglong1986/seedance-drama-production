@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "validators") not in sys.path:
     sys.path.insert(0, str(ROOT / "validators"))
-from production_limits import MAX_CLIP_SECONDS
+from production_limits import MAX_CLIP_SECONDS, minimum_duration
 from fov_validator import ANGLE, APPROVED_FOV, compare_fov_files
 from direct_dialogue import (CANONICAL, HEADINGS, NATURAL, QUOTE, SHOT, TIME_WINDOW, action_windows,
                              align_split_dialogue, dialogue_diagnostics, dialogue_records, mask_visual_quotes,
@@ -23,7 +23,7 @@ from clip_framing import conflicting_plan, edge_sizes, framing_review, size_erro
 from creation_rules import rule_mode, select_rules
 import clip_continuity
 from direct_performance import delivery_review, design_notice, performance_diagnostics, trigger_review
-from episode_rhythm import episode_id_for_clip, read_plan
+from episode_rhythm import episode_id_for_clip, read_plan, require_clip_id
 
 VERSION = "v9.9-DIRECT"
 SUPPORTED_MANIFEST_VERSIONS = (VERSION, "v9.8-DIRECT", "v9.7-DIRECT", "v9.6-DIRECT", "v9.5.3-DIRECT")
@@ -77,6 +77,7 @@ def unbound_tags(assets, text):
 
 def subtitle_policy_is_explicit(text):
     """Recognize clear equivalent wording for a clean, text-free generated frame."""
+    text = "\n".join(mask_visual_quotes(line) for line in text.splitlines())
     normalized = re.sub(r"\s+", "", text)
     no_overlays = re.search(
         r"(?:全程|画面|成片)?(?:不显示|不生成|禁止|不出现|无)(?:任何)?"
@@ -93,11 +94,18 @@ def subtitle_policy_is_explicit(text):
     # Allow short modifiers (colour, language, actor name) between the verb and overlay.
     # Stop at a clause or negation so "显示照片，无字幕" stays valid.
     positive = re.compile(
-        r"(?:生成|显示|加上|添加|加入|叠加|出现|插入|配上|打出|呈现)"
+        r"(?:生成|显示|加上|添加|加入|叠加|出现|插入|配上|打出|呈现|开启|启用|打开|保留|"
+        r"(?:加|带|配)(?=(?:上|有)?(?:中文|英文|中英双语|双语|对白|旁白|翻译|白色|底部)*字幕))"
         r"[^。！？；;，,、\n不无未勿禁]{0,12}?(?:字幕|额外叠字|叠字|人名条|姓名条|叠加文字|文字叠加|额外文字)")
     for match in positive.finditer(re.sub(r"[ \t]+", "", text)):
         if not re.search(r"(?:不|无|勿|别|禁止|不要|不得|无需|不能|避免|不再|不应|不允许|取消|未)$",
                          match.string[:match.start()]):
+            return False
+    # Also catch noun-first switches, without interpreting a negative instruction
+    # such as “禁止字幕出现” or a quotation printed on a prop as a request.
+    switch = re.compile(r"(?:字幕|人名条|姓名条|额外叠字)[：:]?(?:全程|始终|持续|默认)?(?:开启|启用|显示|出现|打开|保留)")
+    for match in switch.finditer(normalized):
+        if not re.search(r"(?:无|不允许|不让|禁止|避免|不要|防止)(?:任何)?(?:对白|中文|英文|旁白)?$", normalized[:match.start()]):
             return False
     return bool(no_subtitles and (no_overlays or no_text) and (no_name_straps or no_text))
 
@@ -129,9 +137,14 @@ def validate_duration(duration, clip):
 
 
 def validate_production_inputs(data):
+    require_clip_id(data["clip_id"])
     if data.get("subtitle_policy") != "NONE":
         raise ValueError("subtitle_policy_must_be_NONE")
     validate_duration(data.get("duration_s"), data["clip_id"])
+    default = "seedance_2_5" if data.get("delivery") == "model_prompt" else "generic"
+    minimum = minimum_duration(data.get("duration_profile", default))
+    if data["duration_s"] < minimum:
+        raise ValueError(f"clip_duration_below_{minimum}s:" + data["clip_id"])
 
 
 def validate_manifest(data):
@@ -400,12 +413,16 @@ def check(manifest, *, frozen_review=False):
             if seam["status"] != "CONFIRMED":
                 review.append({"code": "direct_seam_open", "seam": seam["id"]})
         from g7_validation import EXTERNAL_GATE_IDS, STATUSES
-        reported = set()
+        reported, failed_gates = set(), []
         for gate in data["external_gates"]:
             if gate["id"] in reported or gate["status"] not in STATUSES:
                 errors.append({"code": "external_gate_duplicate_or_invalid", "gate": gate["id"]})
             reported.add(gate["id"])
-            code = "external_gate_pass_requires_evidence_review" if gate["status"] == "PASS" else "external_gate_open"
+            if gate["status"] == "FAIL":
+                failed_gates.append(gate["id"])
+                code = "external_gate_failed"
+            else:
+                code = "external_gate_pass_requires_evidence_review" if gate["status"] == "PASS" else "external_gate_open"
             review.append({"code": code, "gate": gate["id"], "status": gate["status"]})
         for missing in EXTERNAL_GATE_IDS:
             if missing not in reported:
@@ -427,7 +444,9 @@ def check(manifest, *, frozen_review=False):
                 review.append({"code": "reference_video_subtitle_precheck_open"})
         review.append({"code": "independent_g7_required", "scope": "剧情、导演/摄影、人物行动与对手反馈、空间、首末态、直接接缝、素材语义、语气及声音"})
         result["deterministic_pass"] = not errors
-        result["decision"] = "FAIL" if errors else "REVIEW_REQUIRED"
+        # A valid manuscript can still require independent review of a failed take.
+        result["failed_external_gates"] = failed_gates
+        result["decision"] = "FAIL" if errors or failed_gates else "REVIEW_REQUIRED"
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
         errors.append({"code": "input_or_format_error", "detail": str(error)})
         result["decision"] = "FAIL"
@@ -609,9 +628,9 @@ def dispatch(args):
                 if data.get("version") not in SUPPORTED_MANIFEST_VERSIONS or not isinstance(rev, str) or not rev.strip():
                     raise ValueError("version_or_revision_invalid")
                 clip = data["clip_id"]
+                validate_production_inputs(data)
                 if selected.setdefault(clip, rev) != rev:
                     raise ValueError("multiple_selected_revisions:" + clip)
-                validate_production_inputs(data)
                 if db.execute("SELECT 1 FROM direct_tasks WHERE clip=? AND revision<>? AND state='RUNNING'",
                               (clip, rev)).fetchone():
                     raise ValueError("revision_in_progress:" + clip)
@@ -644,7 +663,7 @@ def dispatch(args):
                 db.execute("INSERT OR REPLACE INTO direct_active_revisions VALUES (?,?)", (clip, rev))
                 episodes.add(episode_id_for_clip(clip))
                 register_handoff(db, data, rev, plan)
-            check_series_voices(db, episodes)
+            conflicts = check_series_voices(db, episodes)
             completed_episodes = []
             if getattr(args, "episode_complete", False):
                 completed_episodes = sorted(episodes)
@@ -656,6 +675,8 @@ def dispatch(args):
                                (episode_id, json.dumps(tasks)))
             result = {"registered": len(args.manifests),
                       "episode_registration_complete": completed_episodes}
+            if conflicts:
+                result["voice_conflicts"] = conflicts
             if notices:
                 result["review_required"] = notices
         elif args.action == "claim":
@@ -765,13 +786,14 @@ def main():
             value = check(args.manifest)
             write(args.output, value)
             print(json.dumps({"clip_id": value.get("clip_id"), "decision": value["decision"],
-                              "errors": value["errors"], "review_count": len(value["review_required"]),
+                              "errors": value["errors"], "failed_external_gates": value.get("failed_external_gates", []),
+                              "review_count": len(value["review_required"]),
                               "production_release": False}, ensure_ascii=False))
-            return 1 if value["errors"] else 0
+            return int(value["decision"] == "FAIL")
         else:
             value = dispatch(args)
         print(json.dumps(value, ensure_ascii=False))
-        return 1 if value.get("state") in ("FAILED", "EPISODE_EXPORT_FAILED") else 0
+        return 1 if value.get("state") in ("FAILED", "BLOCKED", "EPISODE_EXPORT_FAILED") else 0
     except (OSError, ValueError, KeyError, TypeError, IndexError, sqlite3.Error) as error:
         print(json.dumps({"error": str(error), "production_release": False}, ensure_ascii=False))
         return 1

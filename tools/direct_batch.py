@@ -1,7 +1,6 @@
 """Write prompts in episode and playback order. List independent video candidates without submitting them."""
 import argparse
 import json
-import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -14,6 +13,7 @@ from clip_framing import edge_sizes, require_size_change, size_errors
 from episode_rhythm import episode_id_for_clip, read_plan
 from scene_plan import require, verify_projection
 from seam_gate import manifest_gate, scene_frontier
+from take_binding import CANVAS_STATES
 
 
 def run_batch(registry, paths, *, codex="codex", timeout=900):
@@ -23,8 +23,6 @@ def run_batch(registry, paths, *, codex="codex", timeout=900):
     for path in paths:
         data = direct.load(path)
         clip = data["clip_id"]
-        # The frozen G7 package reader accepts E<episode>-<clip> candidates only.
-        require(isinstance(clip, str) and re.fullmatch(r"E\d+-\d+", clip), f"batch_requires_E_number:{clip}")
         direct.validate_manifest(data)
         plan = read_plan(path, data)
         require(plan and plan["scope"] == "episode" and plan["edit"] == "whole_clips",
@@ -58,8 +56,11 @@ def run_batch(registry, paths, *, codex="codex", timeout=900):
         batches.update(groups)
 
     ordered_paths = [manifest_paths[c] for plan in plans.values() for c in plan["order"]]
-    direct.dispatch(SimpleNamespace(action="register", registry=registry, manifests=ordered_paths,
-                                    group="scene_batch", batch_groups=group_ids, episode_complete=True))
+    registration = direct.dispatch(SimpleNamespace(
+        action="register", registry=registry, manifests=ordered_paths,
+        group="scene_batch", batch_groups=group_ids, episode_complete=True))
+    # Registration checks frozen and queued clips together, before any writer starts.
+    conflicts = registration.get("voice_conflicts", {})
     written = {}
     # Verified scenes are contiguous in the edit. One writer walks each episode in order.
     # Revisit only a deferred handoff whose predecessor became available later in this call.
@@ -70,7 +71,7 @@ def run_batch(registry, paths, *, codex="codex", timeout=900):
         for key in todo:
             members = batches[key]
             episode = episode_id_for_clip(members[0]["clip_id"])
-            rows = compile_group(registry, members, plans, codex, timeout)
+            rows = compile_group(registry, members, plans, codex, timeout, conflicts)
             written[key] = rows
             if rows[0]["state"] == "AWAITING_PREVIOUS_EPISODE":
                 waiting[key] = episode_id_for_clip(rows[0]["previous"])
@@ -78,26 +79,60 @@ def run_batch(registry, paths, *, codex="codex", timeout=900):
                 finished.add(episode)
         todo = [key for key, previous in waiting.items() if previous in finished]
 
+    export_errors = recheck_exports(registry, written)
     results, scenes = [], []
     for key, rows in written.items():
         results.extend(rows)
         frontier = scene_frontier(scene_files[key], rows, registry)
         scenes.append(dict(group_id=key, clips=[r["clip_id"] for r in rows], **frontier))
     deferred = [r for r in results if r["state"] in ("AWAITING_PREVIOUS_EPISODE", "AWAITING_GROUP_CLIP")]
-    return dict(clips=results, scene_groups=scenes, deferred=deferred,
+    return dict(clips=results, scene_groups=scenes, deferred=deferred, episode_export_errors=export_errors,
                 canvas_ready=[g["next_clip"] for g in scenes if g["state"] == "READY"],
                 pending=[r["clip_id"] for r in results if "prompt" not in r and "draft_prompt" not in r],
                 canvas_pending=[r["clip_id"] for r in results if "prompt" not in r],
                 production_release=False)
 
 
-def compile_group(registry, members, plans, codex, timeout):
+def recheck_exports(registry, written):
+    """A frozen clip proves neither successful export nor a valid, current episode ZIP."""
+    episodes = {}
+    for group in written.values():
+        for row in group:
+            episodes.setdefault(episode_id_for_clip(row["clip_id"]), []).append(row)
+    errors = {}
+    for episode, rows in episodes.items():
+        failure = next((r for r in rows if r["state"] == "EPISODE_EXPORT_FAILED"), None)
+        if failure:
+            errors[episode] = failure.get("error", "episode_export_failed")
+        elif (not any("episode_package" in r for r in rows)
+              and all(r["state"] in {"G7_PENDING", "MODEL_PROMPT_BLOCKED"} for r in rows)):
+            try:
+                args = SimpleNamespace(registry=registry, episode=episode, clip=None)
+                package = runtime.export_episode_review_package(args, None, None, None, None)
+                require(package, "episode_not_ready:" + episode)
+                rows[-1]["episode_package"] = package["path"]
+            except (ValueError, OSError, KeyError, TypeError, sqlite3.Error) as exc:
+                errors[episode] = str(exc)
+        if episode in errors:
+            for row in rows:
+                row.pop("binding", None)
+                if "prompt" in row:
+                    row["draft_prompt"] = row.pop("prompt")
+                row["canvas_gate"] = dict(state="WAIT", reason="episode_export_failed")
+    return errors
+
+
+def compile_group(registry, members, plans, codex, timeout, conflicts):
     """Defer the dependent tail of one scene without stopping subsequent scenes."""
     rows = []
     blocked_by = None
     for data in members:
         clip = data["clip_id"]
-        if blocked_by:
+        if clip in conflicts:
+            blocked_by = clip
+            row = dict(clip_id=clip, revision=data.get("revision", "legacy"),
+                       state="BLOCKED", error=conflicts[clip])
+        elif blocked_by:
             row = dict(clip_id=clip, revision=data.get("revision", "legacy"),
                        state="AWAITING_GROUP_CLIP", previous=blocked_by, reason="upstream_prompt_pending")
         else:
@@ -153,11 +188,11 @@ def compile_clip(registry, data, plan, codex, timeout):
     if "prompt" in row:
         from take_binding import binding
         report = direct.load(directory / "model_check.json")
-        if report.get("delivery_state") == "DRAFT" and row["canvas_gate"]["state"] in ("FIRST", "FRAME_BOUND"):
+        if report.get("delivery_state") == "DRAFT" and row["canvas_gate"]["state"] in CANVAS_STATES:
             row["canvas_gate"] = dict(state="WAIT", reason="draft_requires_new_revision")
-        elif row["canvas_gate"]["state"] in ("FIRST", "FRAME_BOUND"):
+        elif row["canvas_gate"]["state"] in CANVAS_STATES:
             row["binding"] = binding(manifest, data, prompt)
-    if row["canvas_gate"]["state"] not in ("FIRST", "FRAME_BOUND") and "prompt" in row:
+    if row["canvas_gate"]["state"] not in CANVAS_STATES and "prompt" in row:
         row["draft_prompt"] = row.pop("prompt")
     return row
 
@@ -174,7 +209,7 @@ def main():
     except (OSError, KeyError, ValueError, TypeError, sqlite3.Error) as exc:
         parser.error(str(exc))
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return int(bool(result["pending"] or result["canvas_pending"]))
+    return int(bool(result["pending"] or result["canvas_pending"] or result["episode_export_errors"]))
 
 
 if __name__ == "__main__":

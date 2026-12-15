@@ -33,16 +33,16 @@ def _voices(row):
 
 
 def check_series_voices(db, episodes):
-    """Compare only roles shared across episodes. Same-episode failures retain their G7 diagnostics."""
+    """Return affected local clips and reject incompatible cross-episode registrations."""
     tasks = db.execute("""SELECT t.clip, t.revision, t.manifest, t.source_hash, v.locks
                           FROM direct_current_tasks t LEFT JOIN direct_voice_locks v
                           ON v.clip=t.clip AND v.revision=t.revision AND v.source_hash=t.source_hash
                           WHERE t.state != 'FAILED' ORDER BY t.clip,t.revision""").fetchall()
-    if len({episode_id_for_clip(t["clip"]) for t in tasks}) < 2:
-        return
+    if len(tasks) < 2:
+        return {}
     # Cache only validated bindings to immutable manifests. Source bytes are still checked
     # before each creation and export. No other episode's screenplay goes into the writer.
-    facts = {}
+    facts, conflicts = {}, {}
     for row in tasks:
         clip = row["clip"]
         episode = episode_id_for_clip(clip)
@@ -58,11 +58,18 @@ def check_series_voices(db, episodes):
             if uid:
                 keys.append(("voice_speaker_changed", uid, name))
             for code, key, value in keys:
-                facts.setdefault((code, key), {}).setdefault(episode, {})[value] = clip
+                facts.setdefault((code, key), {}).setdefault(episode, {}).setdefault(value, []).append(clip)
     for (code, key), by_episode in facts.items():
+        for episode in episodes.intersection(by_episode):
+            variants = by_episode[episode]
+            if len(variants) > 1:
+                affected = sorted(c for clips in variants.values() for c in clips)
+                detail = f"inconsistent_episode_voice:{code}:{key}:" + ",".join(affected)
+                for clip in affected:
+                    conflicts.setdefault(clip, []).append(detail)
         if len(by_episode) < 2 or episodes.isdisjoint(by_episode):
             continue
-        records = [(value, clip) for group in by_episode.values() for value, clip in group.items()]
+        records = [(value, clips[0]) for group in by_episode.values() for value, clips in group.items()]
         if len({v for v, _ in records}) > 1:
             # Name both clips without copying the actual voice text into the exception.
             for value, clip in records:
@@ -70,6 +77,7 @@ def check_series_voices(db, episodes):
                               episode_id_for_clip(c) != episode_id_for_clip(clip)), None)
                 if other:
                     raise ValueError(f"inconsistent_series_voice:{code}:{key}:{clip}:{other}")
+    return {clip: " | ".join(issues) for clip, issues in conflicts.items()}
 
 
 def register_handoff(db, data, revision, plan):

@@ -24,3 +24,5 @@ examples/E03/voices.json -text
 examples/E04-01/*.md -text
 examples/E05-01/locked.md -text
 examples/E05-01/voices.json -text
+examples/serial-flow/*.md -text
+examples/serial-flow/*.json -text

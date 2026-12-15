@@ -3,7 +3,7 @@ All paths are resolved against the local delivery manifest. No download or gener
 """
 import argparse
 import csv
-import hashlib
+import os
 import html
 import json
 import math
@@ -12,6 +12,7 @@ import sqlite3
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import quote
 
 import subtitle_history
 from direct_pipeline import validate_duration
@@ -108,6 +109,28 @@ def cue_table(groups, path):
                 offset += c["duration_ms"]
 
 
+def picture_span(src, stream, count, origin, duration, tolerance):
+    """Check actual presentation endpoints, including the last frame's display time."""
+    frames = json.loads(run("ffprobe", "-v", "error", "-select_streams", str(stream["index"]),
+        "-show_frames", "-show_entries", "frame=best_effort_timestamp_time,duration_time,pkt_duration_time",
+        "-of", "json", str(src)))["frames"]
+    require(len(frames) == count, "picture_frame_count_mismatch")
+    pts = [float(frame["best_effort_timestamp_time"]) for frame in frames]
+    require(all(math.isfinite(t) for t in pts) and all(a <= b for a,b in zip(pts, pts[1:])),
+            "invalid_picture_timestamps")
+    last = frames[-1]
+    tail = float(last.get("duration_time") or last.get("pkt_duration_time") or 0)
+    if tail <= 0 and len(pts) > 1:
+        tail = pts[-1] - pts[-2]
+    require(math.isfinite(tail) and tail > 0, "missing_last_frame_duration")
+    start, end = round((pts[0]-origin)*1000), round((pts[-1]+tail-origin)*1000)
+    require(abs(start) <= tolerance and abs(end-duration) <= tolerance
+            and abs(end-start-duration) <= tolerance, "picture_duration_mismatch")
+    if stream.get("duration"):
+        require(abs(seconds(float(stream["duration"])) - duration) <= tolerance, "video_track_length")
+    return [start, end]
+
+
 def check_video(src, clip):
     """Report three different checks. FFmpeg and OpenCV can share the same codec backend."""
     import cv2
@@ -127,13 +150,17 @@ def check_video(src, clip):
     require(duration > 0, "empty_duration")
     if clip.get("expected_size"):
         require([vid["width"],vid["height"]] == clip["expected_size"],"dimensions_mismatch")
-    require(abs(duration-clip["duration_ms"]) <= clip.get("tolerance_ms",250), "duration_mismatch")
+    tolerance = clip.get("tolerance_ms", 250)
+    require(type(tolerance) in (float, int) and math.isfinite(tolerance) and tolerance >= 0, "invalid_tolerance")
+    require(abs(duration-clip["duration_ms"]) <= tolerance, "duration_mismatch")
+    origin = float(info["format"].get("start_time", 0))
     # 1. Full video decode. Check decoded frame count against container and OpenCV.
     base = ["ffmpeg","-v","error","-nostdin","-xerror","-err_detect","explode","-i",str(src)]
     stats = run(*base,"-map","0:"+str(vid["index"]),"-an","-fps_mode","passthrough",
                 "-progress","pipe:1","-nostats","-f","null","-")
     count = int(re.findall(rb"(?m)^frame=\s*(\d+)", stats)[-1])
     require(count>0 and ("nb_frames" not in vid or int(vid["nb_frames"]) == count), "frame_count_mismatch")
+    span = picture_span(src, vid, count, origin, duration, tolerance)
     # 2. Decode all audio streams to PCM. Missing optional tracks are N/A, never a pass.
     audio_seconds = []
     for stream in aud:
@@ -142,8 +169,10 @@ def check_video(src, clip):
         length = len(pcm)/32000
         if stream.get("duration"):
             require(abs(length-float(stream["duration"])) <= 0.25,"short_audio_decode")
-        if clip["lines"]:
-            require(abs(seconds(length)-duration) <= clip.get("tolerance_ms",250),"speech_track_length")
+        if clip["lines"] or clip.get("audio_required"):
+            start = round((float(stream.get("start_time", origin)) - origin) * 1000)
+            require(abs(start) <= tolerance and abs(seconds(length)-duration) <= tolerance
+                    and abs(start+seconds(length)-duration) <= tolerance, "speech_track_length")
         audio_seconds.append(length)
     # 3. Second full pass, with actual presentation timestamps for sampled full-frame stills.
     from PIL import Image
@@ -178,7 +207,7 @@ def check_video(src, clip):
     require(count==frames and (frames==1 or last>0), "opencv_frame_count_or_clock_mismatch")
     require(digest(src)==sha,"source_changed_during_check")
     return dict(sha256=sha, bytes=size, duration_ms=duration, width=vid["width"],height=vid["height"],
-        video_frames=count, cv_frames=frames, audio_s=audio_seconds, fps=vid["avg_frame_rate"],
+        video_span_ms=span, video_frames=count, cv_frames=frames, audio_s=audio_seconds, fps=vid["avg_frame_rate"],
         subtitle_streams=[s["codec_name"] for s in streams if s["codec_type"]=="subtitle"],
         source_check="SHA256" if clip.get("expected_sha256") else ("SIZE" if clip.get("expected_bytes") else "LOCAL_ONLY"),
         samples=[[n,ms] for n,ms,_ in samples]), samples
@@ -253,13 +282,22 @@ def subtitle_gate(scan_path, group, row, review):
     stamp = read(scan_path).get("history")
     require(stamp, "rescan_with_project_history")
     flag=review.get("burned")
-    if q["subtitle_streams"] or flag=="FOUND" or row["status"]=="FAIL_SUBTITLES_HUMAN_REVIEW":
+    # Stream evidence belongs to the scan. Human observations belong only to
+    # the reviewed bytes, even if two versions reuse the same clip identifier.
+    track = bool(q["subtitle_streams"]) or row["status"] == "FAIL_SUBTITLES_HUMAN_REVIEW"
+    if review.get("sha256") != q["sha256"]:
+        if not track:
+            return "REVIEW_HASH_MISMATCH" if flag else "WAIT_VISUAL_REVIEW"
+        review, flag = {}, "NOT_REVIEWED"
+    if track or flag == "FOUND":
         state="FAIL_SUBTITLES_HUMAN_REVIEW"
     elif flag=="SUSPECTED":
         state="HOLD_SUBTITLES_HUMAN_REVIEW"
     elif marker.exists() or subtitle_history.quarantine(stamp, q["sha256"]):
         return "LOCKED_FOR_HUMAN_REVIEW"
-    elif review.get("sha256")!=q["sha256"] or flag!="NOT_SEEN":
+    elif not q.get("video_span_ms"):
+        return "RESCAN_PICTURE_TIMING_REQUIRED"
+    elif flag!="NOT_SEEN":
         return "WAIT_VISUAL_REVIEW"
     else:
         return "SAMPLE_CHECKED" if row["status"]=="DECODED" else "BLOCKED"
@@ -283,7 +321,7 @@ def audit(scan_path, reviews):
     return int(failed)
 
 
-def reviewed(scan_path, group, clip, video, review, expected, *, registry=None):
+def reviewed(scan_path, group, clip, video, review, expected, *, registry=None, require_acceptance=False):
     data=read(scan_path)
     require(data["format"]=="seedance-scan/2", "rescan_with_project_history")
     if registry:
@@ -293,12 +331,15 @@ def reviewed(scan_path, group, clip, video, review, expected, *, registry=None):
     verdict=subtitle_gate(scan_path,group,rows[0],review)
     require(verdict=="SAMPLE_CHECKED",verdict+":"+clip)
     row=rows[0]
-    verify_take(row, registry)
+    gate = verify_take(row, registry)
     q=row["qc"]
     require(digest(video)==q["sha256"]==review["sha256"]==expected, "stale_scan_or_review")
     require(q["video_frames"]==q["cv_frames"]>0 and q["samples"] and q["sheets"],"missing_checks")
     for sheet in q["sheets"]:
         require(digest(scan_path.parent / group / sheet["file"])==sheet["sha256"], "stale_samples")
+    if require_acceptance:
+        from seam_gate import verify_accepted_delivery
+        verify_accepted_delivery(Path(row["registry_path"]), clip, q["sha256"], gate)
     return row
 
 
@@ -315,78 +356,109 @@ def captions(lines, actual, duration):
     return cues
 
 
+def check_episode_order(group):
+    """Only the final DIRECT report requires the entire bound edit. Scans can be partial."""
+    from episode_rhythm import read_plan
+    clips = group["clips"]
+    if not clips[0].get("registry_path"):
+        return
+    order = [c["id"] for c in clips]
+    plan_sha = None
+    for clip in clips:
+        manifest = Path(clip["manifest_path"])
+        beats = read_plan(manifest, read(manifest))
+        require(beats and beats["scope"] == "episode" and beats["edit"] == "whole_clips",
+                "delivery_requires_whole_episode")
+        require(plan_sha is None or beats["sha256"] == plan_sha, "inconsistent_episode_beats")
+        plan_sha = beats["sha256"]
+        require(order == beats["order"], "delivery_episode_order_or_coverage:" + group["id"])
+    return beats["episode_id"]
+
+
+def original_link(video, dest):
+    # Relative to the published page, never the staging directory. On Windows a
+    # source on a different drive can only be linked by its absolute file URI.
+    try:
+        relative = os.path.relpath(video, dest.resolve())
+    except ValueError:
+        return video.as_uri()
+    return quote(Path(relative).as_posix())
+
+
 def report(path, out, review_path):
-    from zipfile import ZipFile, ZIP_STORED
     from tempfile import TemporaryDirectory
-    from urllib.parse import quote
     scan_path=out/"scan.json"
     require(read(scan_path)["spec_sha256"]==digest(path),"changed_spec_rescan")
     reviews=read(review_path)
-    require(not audit(scan_path,reviews),"未通过字幕验收，禁止打包交付或用于接镜")
+    require(not audit(scan_path,reviews),"未通过字幕验收，禁止交付或用于接镜")
     dest=out/"交付"
     require(not dest.exists(),"delivery_exists_use_new_run")
     esc=html.escape
     table, notes, checks=[], [], []
     total=number=0
+    groups = plan(path)
+    episodes = set()
+    originals = []
     with TemporaryDirectory(dir=out) as temp:
         folder=Path(temp)
-        for g in plan(path):
+        for g in groups:
             key=g["id"]
+            episode = check_episode_order(g)
+            if episode:
+                require(episode not in episodes, "duplicate_delivery_episode:" + episode)
+                episodes.add(episode)
             offset=0
             whole=[]
             sub=folder/key
             sub.mkdir()
-            with ZipFile(sub/"原片.zip","x",compression=ZIP_STORED,allowZip64=True) as archive:
-                for pos,c in enumerate(g["clips"],1):
-                    cid=c["id"]
-                    v=(path.parent/c["video"]).resolve(strict=True)
-                    review=reviews[key][cid]
-                    row=reviewed(scan_path,key,cid,v,review,review["sha256"])
-                    require(all(row[k]==val for k,val in c.items()),"changed_manifest_rescan")
-                    q=row["qc"]
-                    length=q["duration_ms"]
-                    cues=captions(c["lines"],review["actual_ms"],length)
-                    write_srt(sub/(cid+".srt"),cues)
-                    whole.extend((offset+a,offset+b,txt) for a,b,txt in cues)
-                    offset+=length
-                    archive.write(v,f"{pos:03d}/"+v.name)
-                    require(digest(v)==q["sha256"],"source_changed_during_pack")
-                    visual="抽查未见画内字幕"
-                    tracks="、".join(q["subtitle_streams"]) or "无"
-                    match={"SIZE":"来源字节数一致，已记本地 SHA-256","SHA256":"来源 SHA-256 一致",
-                           "LOCAL_ONLY":"仅有本地指纹，来源未比对"}[q["source_check"]]
-                    sound="、".join(f"{s:.3f} 秒" for s in q["audio_s"]) or "无音轨，音频解码不适用"
-                    label=esc(key+" · "+cid)
-                    checks.append(f"<tr><td>{label}</td><td>{q['width']} × {q['height']}<br>{length/1000:.3f} 秒</td>"
-                       f"<td>{match}<br>{q['bytes']:,} 字节</td><td>{q['video_frames']} 帧 / {sound} / {q['cv_frames']} 帧</td>"
-                       f"<td>字幕轨　{esc(tracks)}<br>{len(q['samples'])} 帧，{visual}</td></tr>")
-                    for item in review["notes"]:
-                        notes.append(f"<li>{label}　{esc(item)}</li>")
-            with ZipFile(sub/"原片.zip") as z:
-                require(z.testzip() is None,"archive_crc_failed")
-                for info,c in zip(z.infolist(),g["clips"],strict=True):
-                    with z.open(info) as f:
-                        require(hashlib.file_digest(f,"sha256").hexdigest()==reviews[key][c["id"]]["sha256"],
-                                "original_copy_mismatch")
+            links=[]
+            for c in g["clips"]:
+                cid=c["id"]
+                v=(path.parent/c["video"]).resolve(strict=True)
+                review=reviews[key][cid]
+                row=reviewed(scan_path,key,cid,v,review,review["sha256"],require_acceptance=bool(episode))
+                require(all(row[k]==val for k,val in c.items()),"changed_manifest_rescan")
+                q=row["qc"]
+                originals.append((v, q["sha256"]))
+                length=q["duration_ms"]
+                cues=captions(c["lines"],review["actual_ms"],length)
+                write_srt(sub/(cid+".srt"),cues)
+                whole.extend((offset+a,offset+b,txt) for a,b,txt in cues)
+                offset+=length
+                links.append(f'<a href="{esc(original_link(v, dest))}">{esc(cid)} · {esc(v.name)}</a>'
+                             f'　<a download href="{quote(key)}/{quote(cid)}.srt">分段 SRT</a>')
+                visual="抽查未见画内字幕"
+                tracks="、".join(q["subtitle_streams"]) or "无"
+                match={"SIZE":"来源字节数一致，已记本地 SHA-256","SHA256":"来源 SHA-256 一致",
+                       "LOCAL_ONLY":"仅有本地指纹，来源未比对"}[q["source_check"]]
+                sound="、".join(f"{s:.3f} 秒" for s in q["audio_s"]) or "无音轨，音频解码不适用"
+                label=esc(key+" · "+cid)
+                checks.append(f"<tr><td>{label}</td><td>{q['width']} × {q['height']}<br>{length/1000:.3f} 秒</td>"
+                   f"<td>{match}<br>{q['bytes']:,} 字节</td><td>{q['video_frames']} 帧 / {sound} / {q['cv_frames']} 帧</td>"
+                   f"<td>字幕轨　{esc(tracks)}<br>{len(q['samples'])} 帧，{visual}</td></tr>")
+                for item in review["notes"]:
+                    notes.append(f"<li>{label}　{esc(item)}</li>")
             write_srt(sub/"整章字幕.srt",whole)
-            n=len(g["clips"])
-            table.append(f'<tr><td>{esc(g.get("title",key))}</td><td><a download href="{quote(key)}/原片.zip">{n} 组视频</a></td>'
+            table.append(f'<tr><td>{esc(g.get("title",key))}</td><td>{"<br>".join(links)}</td>'
                          f'<td><a download href="{quote(key)}/整章字幕.srt">下载字幕</a>　{len(whole)} 句</td></tr>')
             total+=offset
-            number+=n
+            number+=len(links)
+        scope = "整集交付" if episodes else "分镜质检，未核实正式播序和接戏验收"
         page=f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>分镜原片与字幕</title><style>body{{max-width:990px;margin:5vh auto;padding:0 4%;color:#172e3b;font:16px/1.8 "Microsoft YaHei",sans-serif}}
 h1{{font-size:1.5rem}}h2{{font-size:1.1rem;margin-top:2em}}table{{width:100%;text-align:left;border-collapse:collapse}}
 th,td{{padding:11px 8px;border-bottom:1px solid #dde5e9}}a{{color:#0662b9}}small{{color:#466172}}.qc{{font-size:14px}}div{{overflow:auto}}</style>
-<h1>分镜原片与字幕</h1><p>{len(table)} 章集，共 <b>{number} 组原片</b>，合计 {timestamp(total).replace(",",".")}。</p>
+<h1>分镜原片与字幕</h1><p>{scope}。{len(table)} 章集，共 <b>{number} 段原片</b>，合计 {timestamp(total).replace(",",".")}。</p>
 <table><tr><th>章节 / 集</th><th>视频原片</th><th>整章字幕</th></tr>{''.join(table)}</table>
-<p>原片逐字节保留，未裁剪、未转码。外挂字幕按锁稿原句和逐段实听时间整理，以下载文件的容器时长顺排。重新剪辑后须按成片校时。</p>
+<p>原片链接指向本地文件，请保留原片与本页的相对位置。外挂字幕按锁稿原句和逐段实听时间整理，以下载文件的容器时长顺排。重新剪辑后须按成片校时。</p>
 <h2>下载与解码核验</h2><div><table class="qc"><tr><th>分镜</th><th>规格</th><th>文件</th><th>视频 / 音频 / 复读</th><th>字幕检查</th></tr>{''.join(checks)}</table></div>
 <small>依次为 FFmpeg 全片视频解码、各音轨解码至 PCM、OpenCV 全帧复读。后端可能相同。画内字幕仅代表所抽帧。<br>
 <a href="../分镜字幕表.csv">分镜字幕表</a>　<a href="../scan.json">校验记录与抽帧时码</a>　<a href="复核.json">实听与画面复核</a></small>
 <h2>建议重点检查</h2><ul>{''.join(notes) or '<li>本轮没有登记其他问题。</li>'}</ul><p>以上均未主动修改原片。</p></html>"""
         (folder/"index.html").write_text(page,encoding="utf-8")
         dump(folder/"复核.json",reviews)
+        for video, expected in originals:
+            require(digest(video) == expected, "source_changed_during_report")
         folder.rename(dest)
     print(dest/"index.html")
 

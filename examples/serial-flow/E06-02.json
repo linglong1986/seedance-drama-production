@@ -1,0 +1,107 @@
+{
+  "version": "v9.9-DIRECT",
+  "clip_id": "E06-02",
+  "revision": "R1",
+  "final": "E06-02.R1.txt",
+  "duration_s": 8,
+  "source_files": [
+    {
+      "path": "locked.md",
+      "kind": "locked_script",
+      "sha256": "fa2d8d38cd5e0034194d138f3788229bc226d53a7458bd8bb2d2371e72b03494"
+    },
+    {
+      "path": "beats.json",
+      "kind": "episode_beats",
+      "sha256": "f42e6456c1744d1fc9cda9ae94fd61f9504abf8b659b98db8f5d94a4020721f0"
+    },
+    {
+      "path": "location-map.md",
+      "kind": "location_map",
+      "sha256": "4f9d77e555e67fdfa88baa3c01143286cd2dcfa0c97842c8f3bed4d9046cd5db"
+    },
+    {
+      "path": "plan.md",
+      "kind": "director_design",
+      "sha256": "11b91de79ce591899ce1deb5942af4b24999be16ecbf04812ac27fed5879e6a9"
+    },
+    {
+      "path": "voices.json",
+      "kind": "voice_profiles",
+      "sha256": "3971d4a27b26e82de2c371c349cbaa5fa13d245c4bdfe6ccc1df27260992722c"
+    }
+  ],
+  "dialogue": [
+    {
+      "id": "D02",
+      "kind": "台词",
+      "speaker": "罗姨",
+      "text": "明早你开门。",
+      "voice_ref": "温厚的中年女声，普通话",
+      "screen_position": "画内",
+      "time": [
+        4,
+        6
+      ],
+      "time_mode": "exact"
+    }
+  ],
+  "shots": [
+    {
+      "id": "shot-01",
+      "time": [
+        0,
+        4
+      ]
+    },
+    {
+      "id": "shot-02",
+      "time": [
+        4,
+        8
+      ]
+    }
+  ],
+  "assets": [],
+  "subtitle_policy": "NONE",
+  "continuity": {
+    "in": "姚宁双手搭围裙近端，罗姨左手抵住远端，右手在台下。",
+    "out": "姚宁揽回围裙，右手接下钥匙。"
+  },
+  "external_gates": [
+    {
+      "id": "actual_image_binding",
+      "status": "OPEN"
+    },
+    {
+      "id": "generation_entry_compatibility",
+      "status": "OPEN"
+    },
+    {
+      "id": "generated_clip_review",
+      "status": "OPEN"
+    },
+    {
+      "id": "subtitles",
+      "status": "OPEN"
+    },
+    {
+      "id": "sound",
+      "status": "OPEN"
+    },
+    {
+      "id": "lip_sync",
+      "status": "OPEN"
+    },
+    {
+      "id": "frame_sync",
+      "status": "OPEN"
+    },
+    {
+      "id": "edit_and_cross_clip_acceptance",
+      "status": "OPEN"
+    }
+  ],
+  "delivery": "model_prompt",
+  "duration_profile": "seedance_2_5"
+}

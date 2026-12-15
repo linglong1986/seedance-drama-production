@@ -20,7 +20,7 @@
 ]}]}
 ```
 
-示例只列本次已回的一段。文字阶段可省略 `registry`、`binding` 和 `video`。需要正式送模和回片验收的 DIRECT 清单登记前设 `"delivery": "model_prompt"`。提交时从批次候选的 `binding` 或单段结果的 `model_delivery.binding` 原样留档。回片时沿用该记录和登记时的清单，`registry` 指向同一项目登记库。缺记录、版本变化、文件变更或上游失效都需复核，不能用当前指纹补造旧提交记录。无版本的分镜清单可做独立质检，不能用于正式接镜。
+示例只列本次已回的一段。文字阶段可省略 `registry`、`binding` 和 `video`。需要正式送模和回片验收的 DIRECT 清单登记前设 `"delivery": "model_prompt"`。提交时从批次候选的 `binding` 或单段结果的 `model_delivery.binding` 原样留档。回片时沿用该记录和登记时的清单，`registry` 指向同一项目登记库。缺记录、版本变化、文件变更或上游失效都需复核，不能用当前指纹补造旧提交记录。无版本的分镜清单只生成分镜质检结果，不能用于正式接镜或整集验收。完整流程见[两段同场示例](../examples/serial-flow/README.md)。
 
 在 Skill 根目录运行。回片填真实文件，按可核实资料增填 expected_bytes、expected_sha256、expected_size（宽高数组）和 audio_required。无远端指纹只报字节数一致或本地留指纹。用 Python 3.11+ 执行 `python -m pip install -r requirements-media.txt`，另备 FFmpeg 与 ffprobe。
 
@@ -30,9 +30,9 @@ python tools/episode_delivery.py scan 本次回片.json 质检01
 python tools/episode_delivery.py audit 质检01 质检01/复核.json
 ```
 
-- 一段下载即扫一段，本次清单只列已回片。检查非空、来源、尺寸、时长（默认容差 250 ms，可按实际容器用 tolerance_ms 指定）、音轨和字幕流，保留 scan.json。FFmpeg 严格全片解视频、逐轨解 PCM、OpenCV 顺读全部视频帧并核对帧数和时间。三项检查可能共享解码后端。缺应有声音或有任何错误就隔离。无声设计写音频不适用。
+- 一段下载即扫一段，本次清单只列已回片。检查非空、来源、尺寸、时长（默认容差 250 ms，可按实际容器用 tolerance_ms 指定）、音轨和字幕流，保留 scan.json。FFmpeg 严格全片解视频、逐轨解 PCM、OpenCV 顺读全部视频帧并核对帧数和时间。另用 ffprobe 核对首帧时间、末帧显示结束时间和画面总跨度，必要音轨也须覆盖容器时长。旧扫描缺少 `video_span_ms` 需重扫。三项检查可能共享解码后端。缺应有声音或有任何错误就隔离。无声设计写音频不适用。
 - 本地逐张看抽样页，覆盖首尾、中间、约每秒和计划台词窗，检查全画面，特别是上下边、两侧和黑边。实听偏离时补看实际发声、切点和可疑区前后原分辨率连续帧。抽查结论只写“抽查 N 帧未见画内字幕”。无字幕轨不能代替看画面。
-- 复制 review.template.json 为复核.json，保留源 SHA-256，逐片据实填 burned。NOT_REVIEWED 未验，NOT_SEEN 已看所抽画面未见字幕，SUSPECTED 疑似，FOUND 确认。异常证据写 notes。发现即运行 audit，失败时保存人工复核记录，不能把状态改回 NOT_SEEN 自动解锁。字幕轨在 scan 即拦截。只有 SAMPLE_CHECKED 才继续验戏。
+- 复制 review.template.json 为复核.json，保留源 SHA-256，逐片据实填 burned。NOT_REVIEWED 未验，NOT_SEEN 已看所抽画面未见字幕，SUSPECTED 疑似，FOUND 确认。异常证据写 notes。复核指纹不符时先找回对应版本，错误版本的人工判定不会隔离当前视频。实际检出的内嵌字幕轨始终拦截。发现即运行 audit，失败时保存人工复核记录，不能把状态改回 NOT_SEEN 自动解锁。字幕轨在 scan 即拦截。只有 SAMPLE_CHECKED 才继续验戏。
 - 听原声并校 actual_ms，以发声 ID 对应本段起止毫秒整数数组。先核人、语气和声音，再核锁稿逐字、错读、漏句、多句、口型和跨段重复。差异记 notes，不擅改锁稿。无实听只交计划表。
 
 ## 字幕误报复核
@@ -82,7 +82,7 @@ python tools/seam_gate.py scene.json E03-02 --registry 项目.sqlite --manifest 
 
 ## 按章集交付
 
-齐片后重扫规定播序的全集清单，逐片按 SHA-256 核回原有复核与人工结论，未决项不得换目录绕开。运行下列命令。新目录避免覆盖。失败保留原件、证据和待审清单，禁止计入合格原片包。
+齐片后在新目录重扫规定播序的全集清单。每组对应一份已绑定的整集节拍表（`scope=episode`、`edit=whole_clips`），顺序和段数须完全一致，每集只列一次。逐段核对当前冻结版本、原片 SHA-256 和场景台账。末段和独立段同样需要 `accepted=true`，有接镜的段还须核对 `used_frame_sha256`。失败保留原件、证据和待审清单，未决项不得换目录绕开。
 
 ```text
 python tools/episode_delivery.py scan 全集.json 全集校验
@@ -90,4 +90,4 @@ python tools/episode_delivery.py audit 全集校验 全集校验/复核.json
 python tools/episode_delivery.py report 全集.json 全集校验 全集校验/复核.json
 ```
 
-交付/index.html 按章集列视频原片包与整章外挂 SRT。使用原片容器实长按毫秒累计，每章重置，同时保留分段 SRT。另有重剪时按最终时间线重新校时。回复按章集、原片组数与链接、字幕链接列示，再列实测总时长、实际分辨率、来源比对、三项解码、字幕轨、画内抽查范围和按段号时码列出的重点复查项。不得照抄示例数字、把抽查说成整片无字幕或把技术通过当作接戏合格。
+`交付/index.html` 按播序直接链接每段原片，单列分段及整章外挂 SRT。视频不复制、不打包。保留原片和页面的相对位置，跨盘原片保留原绝对路径。使用原片容器实长按毫秒累计，每章重置，分段 SRT 从本段零点计时。另有重剪时按最终时间线重新校时。回复按章集、原片段数与逐段链接、字幕链接列示，再列实测总时长、实际分辨率、来源比对、三项解码、字幕轨、画内抽查范围和按段号时码列出的重点复查项。不得照抄示例数字、把抽查说成整片无字幕或把技术通过当作接戏合格。

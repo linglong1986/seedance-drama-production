@@ -194,7 +194,7 @@ class ActingContractTests(unittest.TestCase):
         self.addCleanup(case.doCleanups)
         case.setUp()
         result = case.freeze(case.text)
-        run = Path(result["model_delivery"]["path"]).parent
+        run = Path(result["model_delivery"]["draft_path"]).parent
         args = SimpleNamespace(registry=case.registry, clip=None, episode="E04")
         for name in (*runtime.FROZEN_FILES, "SHA256SUMS.json"):
             target = run / name

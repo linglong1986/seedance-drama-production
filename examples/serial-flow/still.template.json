@@ -1,0 +1,15 @@
+{
+  "id": "SEAM1",
+  "entity_id": "L01",
+  "asset_type": "still",
+  "source_refs": [
+    "AB.json"
+  ],
+  "visual_version": "v1",
+  "approval_refs": [],
+  "approval_status": "PENDING",
+  "file_path": "AB.png",
+  "approved_attributes": [
+    "blocking_light"
+  ]
+}

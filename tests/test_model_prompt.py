@@ -180,8 +180,15 @@ class ModelPromptTests(unittest.TestCase):
 
     def test_sidecar_uses_four_sources_and_preserves_candidate(self):
         result = self.freeze(self.text)["model_delivery"]
-        self.assertEqual(result["status"], "REVIEW_REQUIRED")
-        prefix = "送模/E04-01/R1/"
+        self.assertEqual(result["status"], "DRAFT")
+        self.assertFalse(result["submission_allowed"])
+        self.assertNotIn("binding", result)
+        self.assertNotIn("path", result)
+        self.assertNotIn("送模/E04-01/R1/model_prompt.txt", self.package.namelist())
+        from take_binding import frozen_take
+        with self.assertRaisesRegex(ValueError, "scene_plan_required"):
+            frozen_take(self.registry, "E04-01")
+        prefix = "预排/E04-01/R1/"
         self.assertEqual(self.package.read(prefix + "model_prompt.txt"), self.text.encode())
         guide = self.package.read(prefix + "model-prompt.md").decode()
         self.assertIn(guide, self.packet)
@@ -196,7 +203,7 @@ class ModelPromptTests(unittest.TestCase):
         self.assertIn("对照送模目录", self.package.read("g7_input_manual.txt").decode())
         self.assertEqual(json.loads(self.package.read(prefix + "model_check.json"))["model_prompt_sha256"],
                          result["sha256"])
-        Path(result["path"]).write_text("changed", encoding="utf-8")
+        Path(result["draft_path"]).write_text("changed", encoding="utf-8")
         args = SimpleNamespace(registry=self.registry, clip=None, episode="E04")
         with self.assertRaisesRegex(ValueError, "frozen_delivery_changed"):
             runtime.export_episode_review_package(args, None, None, None, None)
@@ -204,12 +211,21 @@ class ModelPromptTests(unittest.TestCase):
     def test_cue_warning_survives_delivery_without_blocking_copy(self):
         output = self.text.replace("母亲收紧左臂，把女儿带到身边。", "")
         delivery = self.freeze(output)["model_delivery"]
-        self.assertEqual(delivery["status"], "REVIEW_REQUIRED")
+        self.assertEqual(delivery["status"], "DRAFT")
         self.assertEqual(delivery["review"], ["performance_cue_missing:shot-03:母亲收紧左臂"])
-        prefix = "送模/E04-01/R1/"
+        prefix = "预排/E04-01/R1/"
         report = json.loads(self.package.read(prefix + "model_check.json"))
         self.assertEqual(report["review"], delivery["review"])
         self.assertEqual(self.package.read(prefix + "model_prompt.txt"), output.encode())
+
+    def test_subtitle_switches_and_negative_examples(self):
+        for command in ("对白字幕开启。", "在画面下方加字幕。", "全程带中文字幕。", "字幕：全程显示。"):
+            with self.subTest(command=command):
+                self.assertIn("model_subtitle_policy_missing", self.compare(self.text + command)["errors"])
+                self.assertFalse(direct.subtitle_policy_is_explicit(self.source + command))
+        for allowed in ("全程不带中文字幕。", "禁止字幕出现。", "不要加字幕。", "手机屏幕写着「字幕：全程显示」。"):
+            with self.subTest(allowed=allowed):
+                self.assertTrue(direct.subtitle_policy_is_explicit(self.text + allowed))
 
     def test_missing_repeat_blocks_copy_only(self):
         output = self.text.replace(self.text.splitlines()[6], "")

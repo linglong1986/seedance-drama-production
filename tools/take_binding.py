@@ -4,6 +4,9 @@ from pathlib import Path
 from seam_frame import digest, require
 
 
+CANVAS_STATES = frozenset({"FIRST", "FRAME_BOUND"})
+
+
 def binding(manifest, data, prompt):
     from asset_library import fingerprint
     return dict(clip_id=data["clip_id"], revision=data.get("revision", "legacy"),
@@ -36,6 +39,9 @@ def frozen_take(registry, clip):
     from direct_pipeline import load, resolve
     task, path, data = active_manifest(registry, clip)
     require(task["state"] == "G7_PENDING", "current_prompt_not_frozen:" + clip)
+    # Legacy freezes with no verified scene were once placed under 送模/.
+    require(any(p.get("kind") == "scene_plan" for p in data.get("protected_files", [])),
+            "scene_plan_required:" + clip)
     verify(data, path.parent)
     directory = runtime.run_directory(Path(registry), clip, task["revision"], frozen_task=task)
     final = resolve(path.parent, data["final"])
@@ -60,10 +66,11 @@ def verify_take(row, registry=None):
         require(row.get("binding") == frozen_take(project, clip), "stale_take_binding:" + clip)
         require(row["binding"]["manifest_sha256"] == row["manifest_sha256"], "wrong_take_manifest:" + clip)
         if registry is None:
-            # Recheck all predecessors during QC and packaging. During a chain walk
+            # Recheck all predecessors during QC and final delivery. During a chain walk
             # the caller already checks them in order, so do not recurse.
             from seam_gate import manifest_gate
             _, path, data = active_manifest(project, clip)
             gate = manifest_gate(path, data, project)
-            require(gate["state"] in ("FIRST", "FRAME_BOUND", "SCOPE_UNVERIFIED"),
+            require(gate["state"] in CANVAS_STATES,
                     "upstream_evidence_required:" + clip)
+            return gate

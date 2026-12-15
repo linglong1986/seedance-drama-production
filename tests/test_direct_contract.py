@@ -68,6 +68,15 @@ class DirectContractTests(unittest.TestCase):
         self.data["external_gates"] *= 2
         self.assertIn("external_gate_duplicate_or_invalid", self.codes())
 
+    def test_known_gate_failure_is_not_open(self):
+        self.data["external_gates"] = [{"id": "subtitles", "status": "FAIL"}]
+        result = self.check()
+        self.assertTrue(result["deterministic_pass"])
+        self.assertEqual(result["decision"], "FAIL")
+        self.assertEqual(result["failed_external_gates"], ["subtitles"])
+        self.assertEqual([r["code"] for r in result["review_required"] if r.get("gate") == "subtitles"],
+                         ["external_gate_failed"])
+
     def test_legacy_versions_load_only_current_bindings(self):
         current = runtime.rule_bindings(runtime.rule_plan({}))
         for version in direct.SUPPORTED_MANIFEST_VERSIONS:

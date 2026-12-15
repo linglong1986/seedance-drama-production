@@ -7,7 +7,7 @@ import sqlite3
 
 from episode_delivery import read, reviewed
 from seam_frame import digest, require, verify, ROLE
-from take_binding import active_manifest
+from take_binding import CANVAS_STATES, active_manifest
 
 
 def wait(reason, **extra):
@@ -147,6 +147,19 @@ def manifest_gate(path, data, registry=None):
         return check(bound_scene(path, data), data["clip_id"], data, registry=registry)
     except (OSError, KeyError, ValueError, TypeError, ImportError, IndexError, AttributeError, sqlite3.Error) as e:
         return wait(str(e))
+
+
+def verify_accepted_delivery(registry, clip, sha, gate):
+    """The target's own take (including a scene's final take) must have been accepted."""
+    _, path, data = active_manifest(registry, clip)
+    scene = bound_scene(path, data)
+    rec = ledger(scene).get("clips", {}).get(clip)
+    require(rec and rec.get("accepted") is True, "continuity_review_required:" + clip)
+    require(rec.get("sha256") == sha, "unaccepted_take_version:" + clip)
+    checked_take(scene, clip, rec, registry)
+    require(gate["state"] in CANVAS_STATES, "upstream_evidence_required:" + clip)
+    if gate["state"] == "FRAME_BOUND":
+        require(rec.get("used_frame_sha256") == gate["sha256"], "stale_chain:" + clip)
 
 
 def scene_frontier(scene, rows, registry=None):

@@ -300,7 +300,8 @@ class AssetFixes(unittest.TestCase):
         with patch.object(runtime, "launch", return_value=(result, {"context_id": "mock"}, path)) as call:
             report = runtime.run_direct(args)
         self.assertEqual(report["state"], "AWAITING_EXTERNAL_G7", report)
-        self.assertEqual(report["model_delivery"]["status"], "REVIEW_REQUIRED")
+        self.assertEqual(report["model_delivery"]["status"], "DRAFT")
+        self.assertNotIn("binding", report["model_delivery"])
         self.assertIn(mapping, call.call_args.args[2])
         with zipfile.ZipFile(report["g7_review_package"]["path"]) as z:
             self.assertIsNone(z.testzip())

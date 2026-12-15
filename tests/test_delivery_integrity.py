@@ -209,7 +209,8 @@ class DeliveryTests(unittest.TestCase):
         model = mapping + "\n" + (path.parent / "model_prompt.txt").read_text(encoding="utf-8")
         result, _, _ = self.freeze([(path, data, original, model)])
         self.assertEqual(result["state"], "AWAITING_EXTERNAL_G7", result)
-        self.assertEqual(result["model_delivery"]["status"], "REVIEW_REQUIRED")
+        self.assertEqual(result["model_delivery"]["status"], "DRAFT")
+        self.assertFalse(result["model_delivery"]["review"])
 
     def flashback(self, *, change_text=True):
         first = self.example("E03", "E03-01")
@@ -248,8 +249,9 @@ class DeliveryTests(unittest.TestCase):
     def test_same_words_do_not_mask_roster_drift(self):
         cases = self.flashback(change_text=False)
         del cases[1][1]["voice_exceptions"]
-        result, _, _ = self.freeze(cases)
-        self.assertEqual(result["state"], "EPISODE_EXPORT_FAILED")
+        result, launch, _ = self.freeze(cases)
+        self.assertEqual(result["state"], "BLOCKED")
+        launch.assert_not_called()
         self.assertIn("voice_baseline_changed", result["error"])
         self.assertFalse(list(self.root.rglob("*.zip")))
 
@@ -261,8 +263,9 @@ class DeliveryTests(unittest.TestCase):
         file = path.parent / item["path"]
         file.write_bytes(file.read_bytes() + b"\n")
         item["sha256"] = direct.digest(file)
-        result, _, _ = self.freeze([(*first, None), (*second, None)])
-        self.assertEqual(result["state"], "EPISODE_EXPORT_FAILED")
+        result, launch, _ = self.freeze([(*first, None), (*second, None)])
+        self.assertEqual(result["state"], "BLOCKED")
+        launch.assert_not_called()
         self.assertIn("voice_version_changed", result["error"])
 
     def test_exception_cannot_substitute_another_character_under_same_name(self):
@@ -275,15 +278,17 @@ class DeliveryTests(unittest.TestCase):
         direct.write(file, roster)
         item["sha256"] = direct.digest(file)
         data["voice_exceptions"][0]["character_id"] = "E03-OTHER"
-        result, _, _ = self.freeze(cases)
-        self.assertEqual(result["state"], "EPISODE_EXPORT_FAILED")
+        result, launch, _ = self.freeze(cases)
+        self.assertEqual(result["state"], "BLOCKED")
+        launch.assert_not_called()
         self.assertIn("voice_baseline_changed", result["error"])
 
     def test_wrong_baseline_cannot_authorize_a_change(self):
         cases = self.flashback()
         cases[1][1]["voice_exceptions"][0]["base_sha256"] = "f" * 64
-        result, _, _ = self.freeze(cases)
-        self.assertEqual(result["state"], "EPISODE_EXPORT_FAILED")
+        result, launch, _ = self.freeze(cases)
+        self.assertEqual(result["state"], "BLOCKED")
+        launch.assert_not_called()
         self.assertIn("inconsistent_episode_voice", result["error"])
 
     def test_exception_scope_version_and_proof_are_checked_locally(self):

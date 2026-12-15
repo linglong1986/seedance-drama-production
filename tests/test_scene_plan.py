@@ -28,6 +28,21 @@ class SceneCutTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "clip_limit_exceeds_30s"):
             plan_cuts([31], max_s=31)
 
+    def test_profile_limits_do_not_change_locked_beats(self):
+        for minimum in (0, 1, 4):
+            with self.assertRaisesRegex(ValueError, "no_feasible_scene_cut"):
+                plan_cuts([30, 32], min_s=minimum)
+        self.assertEqual(plan_cuts([28, 30, 32]), [[0, 28], [28, 32]])
+        self.assertEqual(plan_cuts([30, 32], profile="generic"), [[0, 30], [30, 32]])
+        with self.assertRaisesRegex(ValueError, "invalid_duration_profile"):
+            plan_cuts([6], profile="missing")
+        data = direct.load(ROOT / "examples/E02-01/manifest.json")
+        data.update(duration_s=2, delivery="model_prompt")
+        with self.assertRaisesRegex(ValueError, "clip_duration_below_4s"):
+            direct.validate_production_inputs(data)
+        direct.validate_production_inputs(dict(data, duration_s=4))
+        direct.validate_production_inputs(dict(data, duration_profile="generic"))
+
     def test_multiple_camera_beats_fit_in_one_generation(self):
         self.assertEqual(plan_cuts([3, 6, 9, 12], max_s=12), [[0, 12]])
 

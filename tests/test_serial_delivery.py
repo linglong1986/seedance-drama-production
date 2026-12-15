@@ -204,13 +204,63 @@ class LocalChain(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"stale_scan"):
             self.mask()
 
-    def test_archive_and_timing(self):
+    def test_original_links_and_timing(self):
+        from urllib.parse import unquote
+        import re
+        self.v = self.p / "片 段#1&甲%.mp4"
+        put(self.plan, dict(groups=[dict(id="E",clips=[dict(manifest="A.json",video=self.v.name)])]))
         self.setup_scan("NOT_SEEN")
+        original = frame.digest(self.v)
         with redirect_stdout(io.StringIO()):
             ep.report(self.plan,self.out,self.review)
         folder=self.out/"交付"/"E"
         self.assertIn("00:00:00,750",(folder/"整章字幕.srt").read_text(encoding="utf-8-sig"))
-        self.assertTrue((folder/"原片.zip").is_file())
+        self.assertEqual((folder/"整章字幕.srt").read_bytes(), (folder/"A.srt").read_bytes())
+        page = (folder.parent / "index.html").read_text()
+        self.assertNotIn(".zip", page)
+        self.assertFalse(list(self.out.rglob("*.zip")))
+        self.assertFalse(list(self.out.rglob("*.mp4")))
+        self.assertEqual(frame.digest(self.v), original)
+        paths = [(folder.parent / unquote(href)).resolve() for href in re.findall(r'href="([^"]+)"', page)]
+        self.assertIn(self.v.resolve(), paths)
+        self.assertTrue(all(path.is_file() for path in paths))
+
+    def test_mismatched_manual_finding_does_not_quarantine_another_file(self):
+        self.setup_scan("NOT_SEEN")
+        scan = self.out / "scan.json"
+        for flag in ("FOUND", "SUSPECTED"):
+            wrong = dict(self.rev["E"]["A"], burned=flag, sha256="a"*64)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(ep.audit(scan, {"E":{"A":wrong}}), 1)
+                self.assertEqual(ep.audit(scan, self.rev), 0)
+            self.assertFalse(list(self.out.glob("人工复核-*")))
+
+    def test_short_picture_cannot_hide_behind_long_audio(self):
+        frame.run("ffmpeg","-v","error","-i", str(self.base / "clean.mp4"),
+                  "-f","lavfi","-i","sine=frequency=500:duration=8",
+                  "-map","0:v:0","-map","1:a:0","-c:v","copy","-c:a","aac",str(self.v))
+        put(self.p/"A.json", dict(ep.read(self.p/"A.json"), duration_s=8))
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(ep.scan(self.plan,self.out), 1)
+        row = ep.read(self.out/"scan.json")["groups"][0]["clips"][0]
+        self.assertEqual(row["status"], "BLOCKED")
+        self.assertEqual(row["error"], "picture_duration_mismatch")
+
+    def test_irregular_presentation_times_include_last_frame_duration(self):
+        frames = [{"best_effort_timestamp_time":t} for t in (2, 2.08, 2.23, 2.85)]
+        frames[-1]["duration_time"] = "0.15"
+        with patch.object(ep, "run", return_value=json.dumps({"frames":frames})):
+            self.assertEqual(ep.picture_span(self.v, {"index":0}, 4, 2, 1000, 1), [0, 1000])
+            with self.assertRaisesRegex(ValueError, "picture_duration_mismatch"):
+                ep.picture_span(self.v, {"index":0}, 4, 1, 1000, 250)
+
+    def test_pre_timing_scan_requires_rescan(self):
+        self.setup_scan("NOT_SEEN")
+        scan = self.out / "scan.json"
+        data = ep.read(scan)
+        del data["groups"][0]["clips"][0]["qc"]["video_span_ms"]
+        put(scan, data)
+        self.check_stop("RESCAN_PICTURE_TIMING_REQUIRED")
 
     def test_bad_download(self):
         self.v.write_bytes(b"invalid file")

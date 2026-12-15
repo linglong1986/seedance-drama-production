@@ -1,0 +1,10 @@
+{
+  "format": "seedance-assets/1",
+  "entities": {
+    "L01": {
+      "name": "小吃店柜台",
+      "type": "scene"
+    }
+  },
+  "assets": []
+}

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import direct_pipeline as direct
 import g7_review_pack
+from take_binding import CANVAS_STATES
 from clip_framing import conflicting_plan
 from creation_rules import select_rules
 from episode_rhythm import episode_report, read_plan
@@ -563,7 +564,9 @@ def export_episode_review_package(args, directory, final_path, packet, candidate
     if bundles is None:
         return None
     with closing(direct.connect(args.registry)) as db:
-        check_series_voices(db, {episode_id})
+        conflicts = check_series_voices(db, {episode_id})
+        if conflicts:
+            raise ValueError(next(iter(conflicts.values())))
         if waiting := check_handoff(db, args.registry, episode_id):
             raise ValueError("previous_episode_not_ready:" + waiting)
     # Keep the original evidence immutable. A late rejection can downgrade a new export,
@@ -575,7 +578,7 @@ def export_episode_review_package(args, directory, final_path, packet, candidate
             gate = manifest_gate(item["manifest_path"], item["manifest"], args.registry)
             if report.get("delivery_state") == "DRAFT":
                 gate = report["canvas_gate"]
-            if gate["state"] in {"WAIT", "READY_TO_BIND"}:
+            if gate["state"] not in CANVAS_STATES:
                 item["draft"] = dict(delivery_state="DRAFT", submission_allowed=False, canvas_gate=gate)
     episode_directory = args.registry.resolve().parent / "runs" / "episodes" / episode_id
     episode_directory.mkdir(parents=True, exist_ok=True)
@@ -835,7 +838,10 @@ def run_direct(args):
                           (args.clip, args.revision)).fetchone():
             raise ValueError("inactive_revision")
         episode = episode_id_for_clip(args.clip)
-        check_series_voices(db, {episode})
+        conflicts = check_series_voices(db, {episode})
+        if args.clip in conflicts:
+            return dict(state="BLOCKED", clip_id=args.clip, revision=args.revision,
+                        error=conflicts[args.clip], production_release=False)
         if waiting := check_handoff(db, args.registry, episode, writing=task):
             return dict(state="AWAITING_PREVIOUS_EPISODE", reason=waiting, clip_id=args.clip,
                         revision=args.revision, production_release=False)
@@ -960,10 +966,7 @@ def run_direct(args):
                 directory, data, final_path, json.loads(response).get("model_prompt"), guide,
                 gate=summary["canvas_gate"])
         delivery = summary.get("model_delivery", {})
-        if summary["canvas_gate"]["state"] in ("WAIT", "READY_TO_BIND") and "path" in delivery:
-            delivery["draft_path"] = delivery.pop("path")
-            delivery.update(status="DRAFT", submission_allowed=False)
-        elif "path" in delivery:
+        if "path" in delivery and summary["canvas_gate"]["state"] in CANVAS_STATES:
             from take_binding import binding
             delivery["binding"] = binding(manifest, data, Path(delivery["path"]))
         evidence_catalog = build_evidence_catalog(

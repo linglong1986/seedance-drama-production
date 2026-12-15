@@ -12,6 +12,7 @@ from direct_dialogue import (NATURAL, QUOTE, TIME_WINDOW, align_split_dialogue, 
                              sections_of, unrecognized_speech, voice_lines)
 from direct_performance import performance_changes
 import g7_review_pack
+from episode_rhythm import DIRECT_CLIP_ID
 
 
 def decode(raw):
@@ -19,7 +20,8 @@ def decode(raw):
 
 
 SUM = re.compile(r"([0-9a-f]{64})  (.+)  size=(\d+)  crc32=([0-9a-f]{8})")
-CANDIDATE = re.compile(r"clips/(E\d+-\d+)/(?:([^/]+)/)?冻结候选/([^/]+)\.txt|候选/(E\d+-\d+)/([^/]+)/正式执行词\.txt")
+CANDIDATE = re.compile(rf"clips/({DIRECT_CLIP_ID.pattern})/(?:([^/]+)/)?冻结候选/([^/]+)\.txt|"
+                       rf"候选/({DIRECT_CLIP_ID.pattern})/([^/]+)/正式执行词\.txt")
 
 
 REVISED = re.compile(r"(?:修订资料/)?执行词/(?:(E\d+-\d+)/)?(E\d+-\d+|执行词)\.txt")

@@ -21,6 +21,7 @@ import time
 import zipfile
 import zlib
 from datetime import datetime, timezone
+from episode_rhythm import DIRECT_CLIP_ID
 from pathlib import Path
 
 
@@ -90,7 +91,8 @@ def load_spec(path: Path) -> dict:
             or spec.get("episode_complete") is not True):
         raise ValueError("complete_episode_scope_required")
     if (not isinstance(clip_ids, list) or not clip_ids
-            or any(not isinstance(clip, str) or not re.fullmatch(re.escape(episode_id) + r"-\d+", clip)
+            or any(not isinstance(clip, str) or not DIRECT_CLIP_ID.fullmatch(clip)
+                   or not re.fullmatch(re.escape(episode_id) + r"-\d+", clip)
                    for clip in clip_ids) or len(set(clip_ids)) != len(clip_ids)):
         raise ValueError("episode_clip_ids_invalid")
     if Path(spec["output_zip"]).name != f"{episode_id}_G7_轻量独立审查包.zip":

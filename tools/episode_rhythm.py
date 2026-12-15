@@ -10,6 +10,14 @@ from clip_framing import SIZES, edge_sizes, framing_joins
 from direct_dialogue import NATURAL, SHOT, TIME_WINDOW, align_split_dialogue, dialogue_records, reversed_onsets, sections_of
 
 
+DIRECT_CLIP_ID = re.compile(r"E\d+-\d+")
+
+
+def require_clip_id(clip):
+    if not isinstance(clip, str) or not DIRECT_CLIP_ID.fullmatch(clip):
+        raise ValueError(f"batch_requires_E_number:{clip}")
+
+
 def episode_id_for_clip(clip_id):
     """Use the episode prefix shared by registered Clip identifiers."""
     match = re.fullmatch(r"(.+)-\d+", str(clip_id))
