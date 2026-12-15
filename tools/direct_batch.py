@@ -81,7 +81,7 @@ def run_batch(registry, paths, *, codex="codex", timeout=900):
     results, scenes = [], []
     for key, rows in written.items():
         results.extend(rows)
-        frontier = scene_frontier(scene_files[key], rows)
+        frontier = scene_frontier(scene_files[key], rows, registry)
         scenes.append(dict(group_id=key, clips=[r["clip_id"] for r in rows], **frontier))
     deferred = [r for r in results if r["state"] in ("AWAITING_PREVIOUS_EPISODE", "AWAITING_GROUP_CLIP")]
     return dict(clips=results, scene_groups=scenes, deferred=deferred,
@@ -148,7 +148,15 @@ def compile_clip(registry, data, plan, codex, timeout):
                 row["prompt"] = str(prompt)
         else:
             row["state"] = "MODEL_PROMPT_BLOCKED"
-    row["canvas_gate"] = manifest_gate(Path(task["manifest"]), data)
+    manifest = Path(task["manifest"])
+    row["canvas_gate"] = manifest_gate(manifest, data, registry)
+    if "prompt" in row:
+        from take_binding import binding
+        report = direct.load(directory / "model_check.json")
+        if report.get("delivery_state") == "DRAFT" and row["canvas_gate"]["state"] in ("FIRST", "FRAME_BOUND"):
+            row["canvas_gate"] = dict(state="WAIT", reason="draft_requires_new_revision")
+        elif row["canvas_gate"]["state"] in ("FIRST", "FRAME_BOUND"):
+            row["binding"] = binding(manifest, data, prompt)
     if row["canvas_gate"]["state"] not in ("FIRST", "FRAME_BOUND") and "prompt" in row:
         row["draft_prompt"] = row.pop("prompt")
     return row

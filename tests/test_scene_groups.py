@@ -5,7 +5,8 @@ import sys
 import tempfile
 import unittest
 import zipfile
-from contextlib import closing
+from contextlib import closing, redirect_stdout
+from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -191,3 +192,153 @@ class GroupBatch(unittest.TestCase):
         self.assertEqual(seen, [e + "-01" for e in names])
         self.assertEqual(result["canvas_ready"], seen, result)
         self.assertFalse(result["production_release"])
+
+    def revise(self, i, revision, *, change=None):
+        data = direct.load(self.paths[i])
+        data.update(revision=revision, final=f"{data['clip_id']}-{revision}.txt")
+        if change:
+            change(data)
+        self.paths[i] = self.root / f"{data['clip_id']}-{revision}.json"
+        direct.write(self.paths[i], data)
+
+    def test_select_one_revision_without_rewriting_previous_freeze(self):
+        original = self.batch(self.fail_if_unknown)
+        path = Path(original["clips"][-1]["episode_package"])
+        old_hash = direct.digest(path)
+        self.revise(1, "R2")
+        calls = []
+        result = self.batch(calls.append)
+        self.assertEqual(calls, ["E03-02"])
+        self.assertEqual(direct.digest(path), old_hash)
+        with zipfile.ZipFile(result["clips"][1]["episode_package"]) as archive:
+            index = json.loads(archive.read("00_集审查索引.json"))
+            self.assertEqual([c["revision"] for c in index["clips"]], ["R1", "R2", "R1", "R1"])
+            self.assertEqual(index["clips"][1]["delivery_state"], "DRAFT")
+            self.assertFalse(index["clips"][1]["submission_allowed"])
+            self.assertEqual(index["clips"][1]["canvas_gate"]["previous"], "E03-01")
+            self.assertIn("预排/E03-02/R2/model_prompt.txt", archive.namelist())
+            self.assertNotIn("送模/E03-02/R2/model_prompt.txt", archive.namelist())
+            self.assertIn("DRAFT", archive.read("g7_input_manual.txt").decode())
+            self.assertIsNone(archive.testzip())
+        with closing(direct.connect(self.db)) as db:
+            self.assertEqual(direct.get_task(db, "E03-02", "R1")["state"], "G7_PENDING")
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM direct_current_tasks").fetchone()[0], 4)
+        with self.assertRaisesRegex(ValueError, "multiple_selected_revisions"):
+            direct.dispatch(SimpleNamespace(action="register", registry=self.db, group="test",
+                            manifests=[self.paths[1], self.root / "E03-02.source.planned.json"]))
+
+    def fail_if_unknown(self, clip):
+        self.assertIn(clip, self.order)
+
+    def test_cross_episode_gate_and_explicit_break(self):
+        self.link_previous()
+        self.paths.append(self.single_episode("E02"))
+        result = self.batch(lambda _: None)
+        self.assertEqual(result["canvas_ready"], ["E02-01", "E03-03"])
+        entry = next(c for c in result["clips"] if c["clip_id"] == "E03-01")
+        self.assertEqual(entry["canvas_gate"]["previous"], "E02-01")
+        self.assertIn("draft_prompt", entry)
+        self.revise(0, "R2", change=lambda d: d["continuity"]["previous_episode"].update(break_scene=True))
+        new = self.batch(lambda _: None)
+        self.assertIn("E03-01", new["canvas_ready"])
+        self.revise(0, "R3", change=lambda d: d["continuity"]["previous_episode"].pop("gap_refs"))
+        with self.assertRaisesRegex(ValueError, "scene_break_requires_evidence"):
+            self.batch(self.fail)
+
+    def test_failed_external_gate_cannot_be_a_canvas_candidate(self):
+        self.revise(0, "R2", change=lambda d: d["external_gates"][3].update(status="FAIL"))
+        result = self.batch(lambda _: None)
+        self.assertEqual(result["canvas_ready"], ["E03-03"])
+        self.assertEqual(result["scene_groups"][0]["reason"], "failed_external_gate")
+
+    def test_unidentified_source_does_not_replace_the_locked_script(self):
+        data = direct.load(self.paths[0])
+        data["source_files"][0]["kind"] = "source"
+        direct.write(self.paths[0], data)
+        with self.assertRaisesRegex(ValueError, "locked_script_required"):
+            self.batch(self.fail)
+
+    def test_production_contract_before_writing(self):
+        for policy in (None, "", "none", "BURN_IN"):
+            data = direct.load(self.paths[0])
+            data["subtitle_policy"] = policy
+            if policy is None:
+                del data["subtitle_policy"]
+            with self.assertRaisesRegex(ValueError, "subtitle_policy_must_be_NONE"):
+                direct.validate_manifest(data)
+        data = direct.load(self.paths[0])
+        data["duration_s"] = data["shots"][0]["time"][1] = 30
+        direct.validate_manifest(data)
+        data["duration_s"] = data["shots"][0]["time"][1] = 30.001
+        direct.write(self.paths[0], data)
+        with self.assertRaisesRegex(ValueError, "clip_duration_exceeds_30s"):
+            self.batch(self.fail)
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "requires ffmpeg")
+    def test_cross_episode_take_binding_and_upstream_change(self):
+        try:
+            import cv2, PIL
+        except ImportError:
+            self.skipTest("media tests need OpenCV and Pillow")
+        import asset_delivery as assets
+        import asset_library as library
+        import episode_delivery as ep
+        import seam_frame as frame
+        import seam_gate
+
+        self.link_previous()
+        self.paths.append(self.single_episode("E02"))
+        first = self.batch(lambda _: None)
+        previous, target = "E02-01", "E03-01"
+        binding = next(c for c in first["clips"] if c["clip_id"] == previous)["binding"]
+        video = self.root / "take.mp4"
+        frame.run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=96x128:r=10:d=8",
+                  "-f", "lavfi", "-i", "sine=frequency=500:duration=8", "-c:v", "mpeg4", "-c:a", "aac", str(video))
+        job, qc, review = self.root / "job.json", self.root / "qc", self.root / "review.json"
+        clip = dict(manifest=self.paths[-1].name, video=video.name, binding=binding)
+        direct.write(job, dict(registry=self.db.name, groups=[dict(id="E02", clips=[clip])]))
+        with redirect_stdout(StringIO()):
+            self.assertEqual(ep.scan(job, qc), 0)
+        answers = ep.read(qc / "review.template.json")
+        answers["E02"][previous].update(burned="NOT_SEEN", actual_ms={"D01": [0, 1900]})
+        direct.write(review, answers)
+        origin, scene = self.root / "E02.scene.json", self.root / "A.json"
+        take = dict(video=video.name, sha256=direct.digest(video), accepted=True, group="E02",
+                    scan="qc/scan.json", review=review.name, binding=binding)
+        direct.write(origin.with_suffix(".handoffs.json"),
+                     dict(scene_sha256=direct.digest(origin), clips={previous: take}))
+        pic = self.root / "AB.png"
+        frame.make(video, pic, previous, target, 77, 0, [], scene=scene, registry=self.db,
+                   no_heads_confirmed_by="SIM")
+        link = dict(frame="AB.json", sha256=direct.digest(pic), reviewed=True)
+        direct.write(scene.with_suffix(".handoffs.json"),
+                     dict(scene_sha256=direct.digest(scene), clips={}, links={target: link}))
+        self.assertEqual(seam_gate.check(scene, target, registry=self.db)["state"], "READY_TO_BIND")
+
+        index = self.root / "index.json"
+        asset = dict(id="SEAM1", entity_id="L", asset_type="still", source_refs=["sim#1"],
+                     visual_version="v1", approval_refs=["sim#2"], approval_status="APPROVED",
+                     file_path=pic.name, sha256=link["sha256"], approved_attributes=["blocking_light"])
+        asset["quality_report"] = dict(method="IMAGE_REVIEW", reviewer="SIM", sha256=link["sha256"],
+                                       checks=dict.fromkeys(library.checklist(asset), "PASS"))
+        direct.write(index, dict(format=library.FORMAT, assets=[asset], entities={"L": {"name": "柜台", "type": "scene"}}))
+        self.revise(0, "R2")
+        bound = self.root / "bound.json"
+        upload = dict(id="SEAM1", entity_id="L", reference="@image1", reference_role="blocking_light")
+        assets.bind(index, self.paths[0], dict(uploads=[upload]), bound)
+        self.paths[0] = bound
+        mapping = assets.binding_line(direct.load(bound)["assets"][0])
+        response = json.loads(self.responses[target])
+        response["execution_prompt"] = response["execution_prompt"].replace("纯文字生成。", mapping)
+        response["model_prompt"] = mapping + "\n" + response["model_prompt"]
+        self.responses[target] = json.dumps(response)
+        result = self.batch(lambda _: None)
+        self.assertIn(target, result["canvas_ready"], result["scene_groups"])
+        self.assertEqual(seam_gate.check(scene, target, registry=self.db)["state"], "FRAME_BOUND")
+
+        self.revise(-1, "R2")
+        self.paths = self.paths[-1:]
+        result = self.batch(lambda _: None)
+        self.assertEqual(result["scene_groups"][0]["state"], "WAIT")
+        with redirect_stdout(StringIO()), self.assertRaisesRegex(ValueError, "stale_take_binding"):
+            ep.report(job, qc, review)

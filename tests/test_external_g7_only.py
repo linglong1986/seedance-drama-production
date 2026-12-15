@@ -29,7 +29,7 @@ class ExternalG7OnlyTests(unittest.TestCase):
             manifest = clip_dir / "manifest.json"
             direct_pipeline.write(manifest, {
                 "version": direct_pipeline.VERSION, "clip_id": clip,
-                "revision": "E99-R1", "final": final.name,
+                "revision": "E99-R1", "final": final.name, "duration_s": 1, "subtitle_policy": "NONE",
                 "source_files": [{"path": source.name, "kind": "locked_script",
                                   "purpose": "锁稿事实"}],
             })

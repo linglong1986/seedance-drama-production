@@ -59,6 +59,11 @@ class ModelPromptTests(unittest.TestCase):
         self.assertIn("model_voice_changed", self.compare(self.text.replace("男声", "女声"))["errors"])
         self.assertIn("model_repeats_quoted_speech", self.compare(self.text + "重复「靠近一点。」")["errors"])
 
+    def test_missing_subtitle_policy_is_never_an_opt_out(self):
+        self.data.pop("subtitle_policy")
+        self.assertIn("subtitle_policy_must_be_NONE", self.compare(
+            self.text.replace("无对白字幕", "添加对白字幕"))["errors"])
+
     def test_shots_visuals_and_subtitle(self):
         for before, after, error in (
             ("镜02", "镜03", "model_shot_order_changed"),

@@ -243,7 +243,7 @@ def check_registered(db, data, plan):
     clip = data["clip_id"]
     ordered = []
     for prior in plan["order"][:plan["order"].index(clip)]:
-        rows = db.execute("SELECT manifest,source_hash FROM direct_tasks WHERE clip=? AND state!='FAILED'",
+        rows = db.execute("SELECT manifest,source_hash FROM direct_current_tasks WHERE clip=? AND state!='FAILED'",
                           (prior,)).fetchall()
         if len(rows) != 1:
             ordered.clear()  # Never bridge missing or ambiguous edits.

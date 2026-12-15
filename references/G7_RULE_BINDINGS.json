@@ -1,5 +1,5 @@
 {
-  "manifest_version": "G7-RULE-BINDINGS-1.22",
+  "manifest_version": "G7-RULE-BINDINGS-1.23",
   "coverage_version": "G7-COVERAGE-1.3",
   "required_rule_ids": [
     "director-core",
@@ -26,9 +26,9 @@
     },
     {
       "id": "seedance-unified",
-      "version": "v9.9.4-DIRECT",
+      "version": "v9.9.5-DIRECT",
       "path": "direct-core/Seedance统一执行规范.md",
-      "sha256": "7c46d0302ebc684c8434c52d3471263a7485aa4201cb9803c567827dfa301670",
+      "sha256": "63ba6f722f9ce0cd0987a5f03bedf89ce5b084278c9d20e1b70bb5cfe38e100e",
       "scope": "Prompt Writer plus maintained official sd25-pe 0.1.1 integration"
     },
     {

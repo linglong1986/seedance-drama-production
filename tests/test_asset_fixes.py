@@ -61,6 +61,10 @@ class AssetFixes(unittest.TestCase):
             checks[item] = "PASS"
         retry = lib.grid_job(a.book, self.base, UID, variant="work")
         self.assertEqual(retry["record"]["light"], "暖白")
+        explicit = lib.grid_job(a.book, self.base, UID, "B", variant="work")
+        self.assertEqual(explicit["record"]["light"], "暖白")
+        override = lib.grid_job(a.book, self.base, UID, "B", variant="work", light="冷白")
+        self.assertEqual(override["record"]["light"], "冷白")
         self.assertEqual(retry["record"]["parent_asset_ids"], ["H1"])
 
     def test_legacy_master_and_unverifiable_photo_blocked_before_registration(self):

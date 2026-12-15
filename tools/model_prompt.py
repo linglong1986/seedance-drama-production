@@ -43,11 +43,11 @@ def guide_text(*, omitted_groups=()):
         if excerpt != guide:
             guide = excerpt
             writer = [35, 36, 60, 114, 117, 196, 206, 208, 226]
-    writer = sorted(set(writer + [45, 52, 62, 68, 114, 117, 159, 164, 179, 196, 202, 226, 342]))
+    writer = sorted(set(writer + [52, 62, 114, 117, 159, 164, 179, 196, 202, 226, 342]))
     if "speech" in omitted_groups:
         writer = [n for n in writer if n not in (60, 150)]  # Voice continuity and voice profile.
     if "media" in omitted_groups:
-        writer = [n for n in writer if n not in (36, 45, 52, 62)]  # No upload in this clip.
+        writer = [n for n in writer if n not in (36, 52, 62)]  # No upload in this clip.
     sources = (
         (GUIDE.parents[2] / "seedance-acting/references/acting-skill.source.md", (16, 73, 74, 75, 76, 77)),
         (GUIDE.with_name("seedance-prompt-writer.source.md"), writer),
@@ -56,7 +56,7 @@ def guide_text(*, omitted_groups=()):
         (GUIDE.with_name("template-v1.2.txt"), (5,)),
         (GUIDE.with_name("template-v1.2-en-notes.md"), (7, 8, 9)),
     )
-    parts = [guide, "## 方法摘录，仅供对照。原稿栏序与授权范围不变，摘录本身不进送模正文。"]
+    parts = [guide, "每个 Clip 独立编译，一段可含多个镜头，按批准的切点组织。\n\n## 方法摘录，仅供对照。原稿栏序与授权范围不变，摘录本身不进送模正文。"]
     for path, numbers in sources:
         lines = path.read_text(encoding="utf-8").splitlines()
         parts.append("### " + path.name + "\n\n" + "\n".join(lines[n - 1] for n in numbers))
@@ -255,7 +255,9 @@ def inspect_pair(data, original, model):
     for lock in data.get("text_locks", []):
         if model.count(lock["text"]) != lock.get("count", 1):
             errors.append("model_text_lock_changed:" + lock["id"])
-    if data.get("subtitle_policy") == "NONE":
+    if data.get("subtitle_policy") != "NONE":
+        errors.append("subtitle_policy_must_be_NONE")
+    else:
         if not subtitle_policy_is_explicit(prose):
             errors.append("model_subtitle_policy_missing")
         if re.search(r"(?<![不无])(?:显示|生成|加上|添加)(?:对白字幕|字幕|额外叠字|人名条)", prose):
@@ -275,12 +277,14 @@ def inspect_pair(data, original, model):
                 production_release=False)
 
 
-def save_delivery(directory, data, candidate, value, guide):
+def save_delivery(directory, data, candidate, value, guide, *, gate=None):
     """Additional files belong to this run only. The fifteen-column source stays intact."""
     from asset_delivery import require_production_rows
     require_production_rows(data["assets"])
     text = (value.strip() if isinstance(value, str) else "") + "\n"
     report = inspect_pair(data, candidate.read_text(encoding="utf-8"), text)
+    if gate and gate["state"] in {"WAIT", "READY_TO_BIND"}:
+        report.update(delivery_state="DRAFT", canvas_gate=gate, submission_allowed=False)
     report.update(source_review=load(directory / "check.json")["review_required"],
                   candidate_sha256=digest(candidate),
                   model_prompt_sha256=hashlib.sha256(text.encode()).hexdigest(),

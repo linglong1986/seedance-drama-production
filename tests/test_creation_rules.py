@@ -140,6 +140,9 @@ class CreationRulesTests(unittest.TestCase):
             for wording in ("Foreground / midground / background", "positions, orientation, gaze",
                             "Across internal cuts hold", "Left/right is from the camera"):
                 self.assertIn(wording, guide)
+            self.assertIn("一段可含多个镜头", guide)
+            self.assertNotIn("sealed single-shot document", guide)
+            self.assertNotIn("Both are required.", guide)
             self.assertNotIn("REBECCA", guide)
             self.assertNotIn("x 30%", guide)
         for changed in (full.replace("## 对照交付", "## 改名"), full.replace("## 表演核对示例", "## 改名"), full + "\n## 只整理最终措辞",

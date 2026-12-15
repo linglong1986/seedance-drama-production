@@ -47,7 +47,7 @@ python tools/direct_pipeline.py run registry.sqlite --clip E46-01 --revision E46
 python tools/direct_pipeline.py run registry.sqlite --clip E46-03 --revision E46-R1
 ```
 
-`--episode-complete` 表示本集可用任务已登记齐全。实际只有一个可用 Clip 时也使用该参数。已登记任务可通过相同 manifest 再次登记以补记范围。新增 Clip 后重新确认范围。同一轮每个 Clip 只交一份基线。需要保留多个成功 revision 时，使用另一登记库或修订流程，避免任意挑选底稿。程序等待范围内任务结束和可用候选输入齐备，再将集级 ZIP、清单及耗时报告输出到 `runs/episodes/E46/<冻结输入摘要>/`。以命令返回的 `path` 和 `sha256` 为准。同一版本再次导出先核验已有文件，输入变化时保留原版。
+`--episode-complete` 表示本集可用任务已登记齐全。实际只有一个可用 Clip 时也使用该参数。已登记任务可通过相同 manifest 再次登记以补记范围。新增 Clip 后重新确认范围。同一轮每个 Clip 只交一份基线。在同一库登记某段的 revision 即选定该版，历史冻结记录保留。一次登记不得为同一段指定不同版本。切换后重新确认本集范围，核对 `active_revisions` 和外审包索引。缺少实片或绑定的预排稿单列在 `预排/`，不得提交生成。程序等待范围内任务结束和可用候选输入齐备，再将集级 ZIP、清单及耗时报告输出到 `runs/episodes/E46/<冻结输入摘要>/`。以命令返回的 `path` 和 `sha256` 为准。同一版本再次导出先核验已有文件，输入变化时保留原版。
 
 单 Clip 运行目录保存冻结执行词、核验及手动输入等运行证据。每集最终 ZIP 统一使用集标识命名。用户已授权连续多集时，导出一集后继续下一集，直至范围末集完成。
 

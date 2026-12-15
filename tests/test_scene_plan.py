@@ -20,6 +20,14 @@ from scene_cuts import plan_cuts
 
 
 class SceneCutTests(unittest.TestCase):
+    def test_current_generation_limit(self):
+        self.assertEqual(plan_cuts([5, 15, 19, 30]), [[0, 30]])
+        self.assertEqual(plan_cuts([12, 20, 30, 39]), [[0, 20], [20, 39]])
+        with self.assertRaisesRegex(ValueError, "no_feasible_scene_cut"):
+            plan_cuts([30.001])
+        with self.assertRaisesRegex(ValueError, "clip_limit_exceeds_30s"):
+            plan_cuts([31], max_s=31)
+
     def test_multiple_camera_beats_fit_in_one_generation(self):
         self.assertEqual(plan_cuts([3, 6, 9, 12], max_s=12), [[0, 12]])
 

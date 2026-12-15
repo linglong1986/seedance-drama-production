@@ -35,7 +35,7 @@ def _voices(row):
 def check_series_voices(db, episodes):
     """Compare only roles shared across episodes. Same-episode failures retain their G7 diagnostics."""
     tasks = db.execute("""SELECT t.clip, t.revision, t.manifest, t.source_hash, v.locks
-                          FROM direct_tasks t LEFT JOIN direct_voice_locks v
+                          FROM direct_current_tasks t LEFT JOIN direct_voice_locks v
                           ON v.clip=t.clip AND v.revision=t.revision AND v.source_hash=t.source_hash
                           WHERE t.state != 'FAILED' ORDER BY t.clip,t.revision""").fetchall()
     if len({episode_id_for_clip(t["clip"]) for t in tasks}) < 2:
@@ -82,14 +82,15 @@ def register_handoff(db, data, revision, plan):
         if current and current["clip"] == data["clip_id"] and current["revision"] != revision:
             raise ValueError("revision_missing_episode_handoff")
         return
-    if current and (current["clip"], current["revision"]) != (data["clip_id"], revision):
-        if current["state"] != "FAILED" or current["clip"] != data["clip_id"]:
-            raise ValueError("ambiguous_episode_handoff")
+    if current and current["clip"] != data["clip_id"]:
+        raise ValueError("ambiguous_episode_handoff")
     if plan and (plan["order"][0] != data["clip_id"] or plan["scope"] != "episode"):
         raise ValueError("handoff_requires_first_clip")
     if not isinstance(link, dict) or not all(isinstance(link.get(k), str) and link[k].strip()
                                              for k in ("clip_id", "revision")):
         raise ValueError("invalid_previous_episode")
+    if type(link.get("break_scene", False)) is not bool or (link.get("break_scene") and not link.get("gap_refs")):
+        raise ValueError("scene_break_requires_evidence")
     previous = episode_id_for_clip(link["clip_id"])
     chain = dict(db.execute("SELECT episode, predecessor FROM direct_episode_links"))
     chain[episode] = previous

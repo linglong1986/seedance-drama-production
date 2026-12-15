@@ -28,6 +28,16 @@ class CaptionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ep.captions([{"id":"d","text":"问。"}],{"d":t},1000)
 
+    def test_storyboard_clip_limit_applies_before_millisecond_rounding(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            put(root / "job.json", dict(groups=[dict(id="E", clips=[dict(manifest="A.json")])]))
+            put(root / "A.json", dict(clip_id="A", duration_s=30, dialogue=[]))
+            self.assertEqual(ep.plan(root / "job.json")[0]["clips"][0]["duration_ms"], 30000)
+            put(root / "A.json", dict(clip_id="A", duration_s=30.0001, dialogue=[]))
+            with self.assertRaisesRegex(ValueError, "clip_duration_exceeds_30s"):
+                ep.plan(root / "job.json")
+
     def test_frame_role(self):
         row=dict(id="id",kind="scene",reference_role="blocking_light",asset_type="still",owner="店",
                  reference="@image1",approved_attributes=["blocking_light"])
@@ -207,3 +217,59 @@ class LocalChain(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(ep.scan(self.plan,self.out),1)
         self.assertEqual(ep.read(self.out/"scan.json")["groups"][0]["clips"][0]["status"],"BLOCKED")
+
+    def test_no_heads_requires_named_reviewer_and_reproducible_frame(self):
+        self.setup_scan("NOT_SEEN")
+        args = (self.v, self.pic, "A", "B", 8, 0, [])
+        with self.assertRaisesRegex(ValueError, "human_no_heads_confirmation_required"):
+            frame.make(*args, scene=self.scene)
+        frame.make(*args, scene=self.scene, no_heads_confirmed_by="审片甲")
+        path = self.pic.with_suffix(".json")
+        rec = frame.verify(self.v, path, "A", "B")
+        self.assertEqual(rec.pop("no_heads_confirmed_by"), "审片甲")
+        put(path, rec)
+        with self.assertRaisesRegex(ValueError, "human_no_heads_confirmation_required"):
+            frame.verify(self.v, path, "A", "B")
+
+    def test_changed_manifest_requires_rescan_even_with_same_lines(self):
+        self.setup_scan("NOT_SEEN")
+        path = self.p / "A.json"
+        put(path, dict(ep.read(path), revision="R2"))
+        with redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "changed_manifest_rescan"):
+            ep.report(self.plan, self.out, self.review)
+
+    def test_project_lock_follows_video_until_documented_clearance_and_new_scan(self):
+        from datetime import datetime, timezone
+        self.setup_scan("FOUND")
+        src = self.out / "scan.json"
+        alt = self.p / "second"
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(ep.audit(src, self.rev), 1)
+            self.rev["E"]["A"]["burned"] = "NOT_SEEN"
+            put(self.review, self.rev)
+            self.assertEqual(ep.scan(self.plan, alt), 0)
+            self.assertEqual(ep.audit(alt / "scan.json", self.rev), 1)
+            with self.assertRaises(ValueError):
+                ep.report(self.plan, alt, self.review)
+        evidence = self.p / "proof.txt"
+        evidence.write_text("Reviewed every frame of synthetic blue test video.")
+        decision = self.p / "decision.json"
+        record = dict(sha256=frame.digest(self.v), decision="FALSE_POSITIVE",
+                      evidence=evidence.name, evidence_sha256=frame.digest(evidence),
+                      reviewed_at=datetime.now(timezone.utc).isoformat(), reason="incorrect selection")
+        put(decision, record)
+        with self.assertRaisesRegex(ValueError, "human_decision_required"):
+            ep.subtitle_history.resolve_false_positive(src, decision)
+        put(decision, dict(record, reviewer="审片甲"))
+        self.assertEqual(ep.subtitle_history.resolve_false_positive(src, decision), "RESCAN_REQUIRED")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(ep.audit(alt / "scan.json", self.rev), 1)
+            fresh = self.p / "fresh"
+            self.assertEqual(ep.scan(self.plan, fresh), 0)
+            old = ep.read(self.review)
+            old["E"]["A"]["burned"] = "FOUND"
+            self.assertEqual(ep.audit(src, old), 1)
+            self.assertEqual(ep.audit(fresh / "scan.json", self.rev), 0)
+            old["E"]["A"]["notes"].append("new finding at 0.60s")
+            self.assertEqual(ep.audit(src, old), 1)
+            self.assertEqual(ep.audit(fresh / "scan.json", self.rev), 1)

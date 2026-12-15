@@ -195,7 +195,7 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in rules], IDS)
         self.assertEqual(runtime.ruleset_digest(runtime.rule_bindings(rules)), creation_rules.REVIEWED_RULESET)
         self.assertEqual(LEDGER["target_binding"], "G7-RULE-BINDINGS-1.21")
-        self.assertEqual(direct.load(REF / "G7_RULE_BINDINGS.json")["manifest_version"], "G7-RULE-BINDINGS-1.22")
+        self.assertEqual(direct.load(REF / "G7_RULE_BINDINGS.json")["manifest_version"], "G7-RULE-BINDINGS-1.23")
         for row in rules[:2]:
             self.assertEqual(row["version"], "v9.9.5-DIRECT")
         event = direct.load(ROOT / "examples/E02-01/manifest.json")["dialogue"][0]
@@ -233,7 +233,7 @@ class MigrationTests(unittest.TestCase):
                             "须有批准资料和当下触发", "不强加反差或秘密", "不猜米数",
                             "依据不足就不推断", "不按头衔安排强弱"),
             "location-designer-core": ("LAYOUT_ONLY", "不生成参考图，不调用图像生成工具"),
-            "seedance-unified": ("不要把每隔数秒换镜、定期制造反转、固定人数、30 秒上限",),
+            "seedance-unified": ("当前入口每段最多 30 秒，可含多镜", "不要按固定间隔换镜或制造反转", "不预设人数和画幅"),
         }.items():
             for clause in choices:
                 with self.subTest(rule=rule, clause=clause):

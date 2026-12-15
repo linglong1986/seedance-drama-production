@@ -2,9 +2,14 @@
 import argparse
 import json
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "validators"))
+from production_limits import MAX_CLIP_SECONDS
 
 
-def plan_cuts(ends, *, max_s, min_s=0):
+def plan_cuts(ends, *, max_s=MAX_CLIP_SECONDS, min_s=0):
     """Use only supplied cut times. The final time is the end of the scene."""
     try:
         lo, hi, *ends = [Decimal(str(t)) for t in (min_s, max_s, *ends)]
@@ -12,6 +17,8 @@ def plan_cuts(ends, *, max_s, min_s=0):
         raise ValueError("invalid_scene_time") from exc
     if not ends or not all(t.is_finite() for t in (lo, hi, *ends)) or not 0 <= lo <= hi or hi == 0:
         raise ValueError("invalid_scene_time")
+    if hi > MAX_CLIP_SECONDS:
+        raise ValueError(f"clip_limit_exceeds_{MAX_CLIP_SECONDS}s")
     times = [Decimal(0), *ends]
     if any(a >= b for a, b in zip(times, ends)):
         raise ValueError("scene_times_must_increase")
@@ -43,7 +50,8 @@ def plan_cuts(ends, *, max_s, min_s=0):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--max-s", required=True, help="Current project limit per generation, in seconds")
+    parser.add_argument("--max-s", default=MAX_CLIP_SECONDS,
+                        help=f"Optional lower project limit (maximum {MAX_CLIP_SECONDS} seconds per Clip)")
     parser.add_argument("--min-s", default=0, help="Minimum duration per generation, if applicable")
     parser.add_argument("ends", nargs="+", help="Allowed elapsed cut times in order, ending with total seconds")
     args = parser.parse_args()

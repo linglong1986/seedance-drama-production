@@ -5,6 +5,10 @@ from contextvars import ContextVar
 from contextlib import contextmanager
 from pathlib import Path
 from jsonschema import Draft202012Validator
+if __package__:
+    from .production_limits import MAX_CLIP_SECONDS
+else:
+    from production_limits import MAX_CLIP_SECONDS
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = ROOT / "schemas" / "shot_ir.schema.json"
@@ -262,6 +266,11 @@ def _validate(data: dict, production_entry: bool = False) -> dict:
                     if inner[1] <= span[0] or inner[0] >= span[1]:
                         semantic.append(f"shot_member_outside_time:{shot['shot_id']}:{ref}")
     duration = data["model_constraints"].get("api_parameters", {}).get("duration", {}).get("value")
+    if production_entry:
+        if previous_end > MAX_CLIP_SECONDS or (isinstance(duration, (int, float)) and duration > MAX_CLIP_SECONDS):
+            semantic.append(f"clip_duration_exceeds_{MAX_CLIP_SECONDS}s")
+        if data["clip_policies"]["subtitle_policy"].get("value") != "NONE":
+            semantic.append("subtitle_policy_must_be_NONE")
     if isinstance(duration, (int, float)) and not isinstance(duration, bool) and previous_end != duration:
         semantic.append("shot_duration_coverage_mismatch")
     for kind, table, field in (("action", actions, "action_refs"), ("dialogue", dialogue, "dialogue_refs")):

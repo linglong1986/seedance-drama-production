@@ -68,6 +68,8 @@ class HandoffTests(unittest.TestCase):
                 params["duration"] = confirmed(value)
                 with self.subTest(duration=value):
                     self.assertTrue(validator.validate(ir, True)["structural_errors"])
+            params["duration"] = confirmed(31)
+            self.assertIn("clip_duration_exceeds_30s", validator.validate(ir, True)["semantic_errors"])
             params["duration"] = confirmed(12)
             self.assertIn("shot_duration_coverage_mismatch", validator.validate(ir, True)["semantic_errors"])
             params["duration"] = confirmed(5)

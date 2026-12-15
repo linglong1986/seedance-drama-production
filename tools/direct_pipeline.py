@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "validators") not in sys.path:
     sys.path.insert(0, str(ROOT / "validators"))
+from production_limits import MAX_CLIP_SECONDS
 from fov_validator import ANGLE, APPROVED_FOV, compare_fov_files
 from direct_dialogue import (CANONICAL, HEADINGS, NATURAL, QUOTE, SHOT, TIME_WINDOW, action_windows,
                              align_split_dialogue, dialogue_diagnostics, dialogue_records, mask_visual_quotes,
@@ -120,6 +121,19 @@ def write(path, value):
     temporary.replace(path)
 
 
+def validate_duration(duration, clip):
+    if type(duration) not in (int, float) or not math.isfinite(duration) or duration <= 0:
+        raise ValueError("invalid_duration")
+    if duration > MAX_CLIP_SECONDS:
+        raise ValueError(f"clip_duration_exceeds_{MAX_CLIP_SECONDS}s:{clip}")
+
+
+def validate_production_inputs(data):
+    if data.get("subtitle_policy") != "NONE":
+        raise ValueError("subtitle_policy_must_be_NONE")
+    validate_duration(data.get("duration_s"), data["clip_id"])
+
+
 def validate_manifest(data):
     """Reject impossible locked inputs before reserving any model work."""
     for key in ("clip_id", "final", "duration_s", "source_files", "dialogue", "shots", "assets", "continuity", "external_gates"):
@@ -136,8 +150,9 @@ def validate_manifest(data):
     def number(x):
         return type(x) in (int, float) and math.isfinite(x)
     duration = data["duration_s"]
-    if not number(duration) or duration <= 0:
-        raise ValueError("invalid_duration")
+    validate_production_inputs(data)
+    if not any(isinstance(s, dict) and s.get("kind") == "locked_script" for s in data.get("source_files", [])):
+        raise ValueError("locked_script_required:" + data["clip_id"])
     for group in ("shots", "dialogue"):
         seen = set()
         previous = 0
@@ -524,6 +539,12 @@ def connect(path):
             clip TEXT, revision TEXT, manifest TEXT UNIQUE, source_hash TEXT, group_id TEXT,
             context TEXT UNIQUE, state TEXT, result TEXT, g7 TEXT,
             creation_receipt TEXT, g7_receipt TEXT, PRIMARY KEY(clip, revision));
+        CREATE TABLE IF NOT EXISTS direct_active_revisions (
+            clip TEXT PRIMARY KEY, revision TEXT NOT NULL);
+        CREATE VIEW IF NOT EXISTS direct_current_tasks AS
+            SELECT t.rowid AS registration_order, t.* FROM direct_tasks t
+            LEFT JOIN direct_active_revisions a ON a.clip=t.clip
+            WHERE a.clip IS NULL OR a.revision=t.revision;
         CREATE TABLE IF NOT EXISTS direct_systemic (
             group_id TEXT, code TEXT, clip TEXT, revision TEXT, evidence TEXT, evidence_hash TEXT,
             PRIMARY KEY(group_id, code, clip, revision));
@@ -581,12 +602,19 @@ def dispatch(args):
         db.execute("BEGIN IMMEDIATE")
         if args.action == "register":
             from series_continuity import check_series_voices, register_handoff
-            notices, episodes = [], set()
+            notices, episodes, selected = [], set(), {}
             for path in args.manifests:
                 data = load(path)
                 rev = data.get("revision", "legacy")
                 if data.get("version") not in SUPPORTED_MANIFEST_VERSIONS or not isinstance(rev, str) or not rev.strip():
                     raise ValueError("version_or_revision_invalid")
+                clip = data["clip_id"]
+                if selected.setdefault(clip, rev) != rev:
+                    raise ValueError("multiple_selected_revisions:" + clip)
+                validate_production_inputs(data)
+                if db.execute("SELECT 1 FROM direct_tasks WHERE clip=? AND revision<>? AND state='RUNNING'",
+                              (clip, rev)).fetchone():
+                    raise ValueError("revision_in_progress:" + clip)
                 rule_mode(data)
                 from asset_delivery import verify
                 verify(data, path.parent)
@@ -612,13 +640,15 @@ def dispatch(args):
                 db.execute("""INSERT OR IGNORE INTO direct_tasks
                     (clip,revision,manifest,source_hash,group_id,state) VALUES (?,?,?,?,?,'QUEUED')""",
                     (data["clip_id"], rev, str(path.resolve()), digest(path), group_id))
-                episodes.add(episode_id_for_clip(data["clip_id"]))
+                # Registration explicitly selects one baseline. Never choose by sorting version strings.
+                db.execute("INSERT OR REPLACE INTO direct_active_revisions VALUES (?,?)", (clip, rev))
+                episodes.add(episode_id_for_clip(clip))
                 register_handoff(db, data, rev, plan)
             check_series_voices(db, episodes)
             completed_episodes = []
             if getattr(args, "episode_complete", False):
                 completed_episodes = sorted(episodes)
-                rows = db.execute("SELECT clip,revision FROM direct_tasks ORDER BY clip,revision").fetchall()
+                rows = db.execute("SELECT clip,revision FROM direct_current_tasks ORDER BY clip,revision").fetchall()
                 for episode_id in completed_episodes:
                     tasks = [[row["clip"], row["revision"]] for row in rows
                              if episode_id_for_clip(row["clip"]) == episode_id]
@@ -634,12 +664,12 @@ def dispatch(args):
             running = db.execute("SELECT COUNT(*) FROM direct_tasks WHERE state='RUNNING'").fetchone()[0]
             task = None
             if running < args.parallel:
-                candidates = db.execute("""SELECT * FROM direct_tasks AS q WHERE state='QUEUED'
+                candidates = db.execute("""SELECT * FROM direct_current_tasks AS q WHERE state='QUEUED'
                     AND (q.group_id NOT LIKE 'scene:%' OR NOT EXISTS (
                         SELECT 1 FROM direct_tasks t WHERE t.group_id LIKE 'scene:%' AND t.state='RUNNING'))
                     AND group_id NOT IN
                     (SELECT group_id FROM direct_systemic GROUP BY group_id,code HAVING COUNT(DISTINCT clip)>=2)
-                    ORDER BY rowid""").fetchall()
+                    ORDER BY registration_order""").fetchall()
                 task = next((row for row in candidates if not getattr(args, "clip", None) or
                              (row["clip"] == args.clip and row["revision"] == revision)), None)
             if task:
@@ -674,6 +704,7 @@ def dispatch(args):
             result = {"recorded": True, "pause_threshold_distinct_clips": 2}
         else:
             result = {"tasks": [dict(row) for row in db.execute("SELECT * FROM direct_tasks ORDER BY rowid")],
+                      "active_revisions": dict(db.execute("SELECT clip,revision FROM direct_active_revisions")),
                       "paused_groups": [dict(row) for row in db.execute("""SELECT group_id,code,COUNT(DISTINCT clip) AS count
                           FROM direct_systemic GROUP BY group_id,code HAVING COUNT(DISTINCT clip)>=2""")]}
         db.commit()

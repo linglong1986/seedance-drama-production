@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import io
 import json
+import sqlite3
 import subprocess
 from pathlib import Path
 
@@ -63,8 +64,8 @@ def write_png(image, path):
         image.save(stream, format="PNG")
 
 
-def sheet(video, output, tail, count, *, scene, previous, target):
-    source_sha = approved_source(scene, previous, target, video)
+def sheet(video, output, tail, count, *, scene, previous, target, registry=None):
+    source_sha = approved_source(scene, previous, target, video, registry)
     from PIL import Image, ImageDraw
     require(tail > 0 and 2 <= count <= 24, "invalid_sheet_window")
     times = probe(video)
@@ -105,29 +106,40 @@ def paint(original, heads):
     return out
 
 
-def approved_source(scene, previous, target, video):
+def approved_source(scene, previous, target, video, registry):
     from seam_gate import check
-    verdict = check(scene, target, extract=(video, previous))
+    verdict = check(scene, target, extract=(video, previous), registry=registry)
     require(verdict["state"] == "EXTRACTION_ALLOWED", verdict.get("reason", "source_rejected"))
     require(digest(video) == verdict["sha256"], "source_changed")
     return verdict["sha256"]
 
 
-def make(video, output, previous, target, index, count, circles, *, scene):
-    sha = approved_source(scene, previous, target, video)
+def check_heads(count, circles, confirmed_by):
+    require(type(count) is int and count >= 0 and isinstance(circles, list) and len(circles) == count,
+            "head_count_mismatch")
+    if count == 0:
+        require(isinstance(confirmed_by, str) and confirmed_by.strip(), "human_no_heads_confirmation_required")
+    else:
+        require(confirmed_by is None, "conflicting_head_inventory")
+
+
+def make(video, output, previous, target, index, count, circles, *, scene, registry=None, no_heads_confirmed_by=None):
+    sha = approved_source(scene, previous, target, video, registry)
     require(previous and target and previous != target, "distinct_clip_ids_required")
-    require(count > 0 and len(circles) == count, "head_count_mismatch")
+    check_heads(count, circles, no_heads_confirmed_by)
     require(not output.exists() and not output.with_suffix(".json").exists(), "new_filename_required")
     times = probe(video)
     require(0 <= index < len(times), "frame_out_of_range")
     frame = frames_at(video, [index])[0]
-    masked = paint(frame, circles)
+    masked = paint(frame, circles) if count else frame
     require(digest(video) == sha, "source_changed_during_decode")
     write_png(masked, output)
     record = dict(format=FORMAT, source_clip=previous, target_clip=target, source_video=video.name,
                   source_sha256=sha, display_index=index, pts_s=times[index], frame_count=len(times),
                   size=list(frame.size), head_count=count, heads=circles, fill=list(GRAY),
                   image=output.name, sha256=digest(output), reference_role=ROLE)
+    if not count:
+        record["no_heads_confirmed_by"] = no_heads_confirmed_by
     with output.with_suffix(".json").open("x", encoding="utf-8", newline="\n") as f:
         json.dump(record, f, ensure_ascii=False, indent=2)
         f.write("\n")
@@ -148,9 +160,9 @@ def verify(video, sidecar, previous, target):
     n = rec["display_index"]
     require(type(n) is int and 0 <= n < len(times) == rec["frame_count"] and times[n] == rec["pts_s"],
             "frame_time_mismatch")
-    require(len(rec["heads"]) == rec["head_count"], "head_count_mismatch")
+    check_heads(rec["head_count"], rec["heads"], rec.get("no_heads_confirmed_by"))
     raw = frames_at(video, [n])[0]
-    expected = paint(raw, rec["heads"])
+    expected = paint(raw, rec["heads"]) if rec["head_count"] else raw
     with Image.open(path) as im:
         require(im.format == "PNG" and im.mode == "RGB" and im.size == raw.size and im.n_frames == 1
                 and list(im.size) == rec["size"] and im.tobytes() == expected.tobytes(), "mask_pixels_changed")
@@ -175,6 +187,7 @@ def main():
         p.add_argument("video", type=Path)
         p.add_argument("file", type=Path, help="new .png, or existing .json for verify")
         if mode != "verify":
+            p.add_argument("--registry", type=Path, required=True)
             p.add_argument("--scene", type=Path, required=True, help="ordered scene with reviewed handoffs")
         p.add_argument("--previous", required=True)
         p.add_argument("--target", required=True)
@@ -184,17 +197,19 @@ def main():
         if mode == "mask":
             p.add_argument("--index", type=int, required=True)
             p.add_argument("--people", type=int, required=True)
-            p.add_argument("--head", type=circle, action="append", required=True)
+            p.add_argument("--head", type=circle, action="append", default=[])
+            p.add_argument("--no-heads-confirmed-by")
     a = parser.parse_args()
     try:
         if a.cmd == "sheet":
-            res = sheet(a.video, a.file, a.tail, a.count, scene=a.scene, previous=a.previous, target=a.target)
+            res = sheet(a.video, a.file, a.tail, a.count, scene=a.scene, previous=a.previous, target=a.target, registry=a.registry)
         elif a.cmd == "mask":
-            res = make(a.video, a.file, a.previous, a.target, a.index, a.people, a.head, scene=a.scene)
+            res = make(a.video, a.file, a.previous, a.target, a.index, a.people, a.head, scene=a.scene,
+                       registry=a.registry, no_heads_confirmed_by=a.no_heads_confirmed_by)
         else:
             rec = verify(a.video, a.file, a.previous, a.target)
             res = dict(state="PIXELS_VERIFIED", sha256=rec["sha256"], visual_review_required=True)
-    except (OSError, ValueError, KeyError, TypeError, ImportError, StopIteration) as e:
+    except (OSError, ValueError, KeyError, TypeError, ImportError, StopIteration, sqlite3.Error) as e:
         parser.error(str(e))
     print(json.dumps(res, ensure_ascii=False))
 

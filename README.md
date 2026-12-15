@@ -8,7 +8,7 @@
 
 新制美术图直接用 GPT 生成，实片接镜帧用本地 Python 处理。见[串行接戏与字幕交付](references/serial-delivery.md)。按委托区分写提示词和实际出图。默认四宫格上排为正脸、约 25° 侧脸，左下为完整背身，**右下正身整体等比放大，从锁骨下方取景到完整鞋底，头、脸、颈部均在画外**。沿用已批 A 版的旧项目保持原版式。场景采用 Locations 的文字空间设计，制图时使用一条七段提示词独立出两张单幅空景，人工选片。
 
-如从 1.0 升级，保留原冻结任务及对应安装，参考[迁移和绑定](references/asset-guide.md)为新任务复核模板版本、当前母图和上传职责。校验带音视频的资产及完整测试需要 FFmpeg。
+如从 1.0 升级，保留原冻结任务及对应安装，参考[迁移和绑定](references/asset-guide.md)为新任务复核模板版本、当前母图和上传职责。回片验收和完整测试需执行 `python -m pip install -r requirements-media.txt`，并确保 PATH 中有 FFmpeg 和 ffprobe。仅使用基础工具可安装 `requirements.txt`。
 
 ## 逐集写提示词，视频多组并行、组内串行
 
@@ -16,7 +16,7 @@
 
 **视频**按接戏依赖分组，独立组有空位就能开工。若 A1 还在等回片，B1 已验收并完成接镜绑定，B 组可以直接推进 B2。某一组出现字幕、错版或接戏问题，只暂停受影响的任务。交付、剪辑和字幕始终按原播序排列。
 
-每份已绑定的场景表对应一组。视频候选不设固定集数上限。每组的后续段可先预排文字。查看 `scene_groups` 了解等待原因，`canvas_ready` 每组最多列出一个待核的送模候选。实际视频依赖上段实片验收和接镜绑定，需另有生成授权。详见[分组和执行](references/scene-continuity.md)。
+集内按场景表分组，跨集未断戏时继续等待上集末段的实片和接镜帧。视频候选不设固定集数上限。每组的后续段可先预排文字。查看 `scene_groups` 了解等待原因，`canvas_ready` 每组最多列出一个待核的送模候选。实际视频依赖上段实片验收和接镜绑定，需另有生成授权。详见[分组和执行](references/scene-continuity.md)。
 
 ## DIRECT 工作流
 
@@ -25,6 +25,12 @@
 [技能入口](SKILL.md) · [专业能力继承审计](references/DIRECTION_AUDIT.md) · [导演选案](seedance-director/references/scene-direction.md) · [历史修订](RULE_AUDIT.md) · [门口戏示例](seedance-prompt-compiler/references/template-v9.7.txt) · [官方指南核读](seedance-prompt-compiler/references/official-guide-audit.md) · [整集导出](seedance-g7-reviewer/references/review-pack-export.md) · [外审后修订](references/external-g7-revision.md)
 
 **从点子或小说开始**　可单独安装 [中文编剧技能 screenplay-writer](https://github.com/linglong1986/screenplay-write)，完成原创、改编、分集、台词精修与审稿。确认锁稿后再进入制作流程。
+
+## 更新已有项目
+
+本次[规则绑定](references/G7_RULE_BINDINGS.json)为 1.23。旧冻结包和对应安装应成对保留。新建 DIRECT 清单明确写 `"subtitle_policy": "NONE"`，另交外挂 SRT。每次登记为同一段选定一个版本，旧冻结记录继续保留。新版本使用独立清单和输出路径，避免重跑过时的整批清单切回旧版。
+
+正式提交时保存候选返回的 `binding`。回片任务带上项目登记库 `registry` 和这份记录，按[串行接戏与字幕交付](references/serial-delivery.md)复核。旧扫描需重新验收，历史待审项保持隔离。外审包中 `预排/` 下的稿件禁止送模。
 
 ## 规则从哪里读
 
@@ -36,7 +42,7 @@
 
 > 使用 $seedance-drama-production，同场尽量一次生成，保持布景、人物位置和道具状态。同场必须拆段时按上一段实片串行接戏。分镜建字幕表，回片验解码、抽查画内字幕，交原片和整章外挂字幕。
 
-**一段可以有多个镜头。** 双人中景、交接物件的手部特写、接收者的反应都可以排在同一段。需要分段时，Skill 先找动作落稳的时刻，再按画布时长范围选择最少的段数。已锁定的切点照旧。
+**当前入口每段最多 30 秒，一段可以有多个镜头。** 双人中景、交接物件的手部特写、接收者的反应都可以排在同一段。需要分段时，Skill 先找动作落稳的时刻，再选择满足时长限制的最少段数。已锁定段超过 30 秒时报告冲突，保留原切点和台词。
 
 见[同场接戏](references/scene-continuity.md)。原版 Locations 定空景与地标，Prompt Writer 把人物和道具落实到每镜。包内含 v1.2 [英文原稿](seedance-prompt-compiler/references/template-v1.2-en.txt)、[中文译稿](seedance-prompt-compiler/references/template-v1.2.txt)和[站位逐项对照](seedance-prompt-compiler/references/template-v1.2-en-notes.md)。对照[第一段中景](examples/E03/E03-01.model.txt)和[第二段近景](examples/E03/E03-02.model.txt)，切点上两人的手仍搭着同一条围裙。下面的命令可离线预览两段分工。
 
@@ -168,7 +174,7 @@ DIRECT 先校验[六份规则](references/G7_RULE_BINDINGS.json)的版本和 SHA
 
 **核对实际输入**　`check` 的 `creation_rule_preview` 和运行目录 `loaded_bindings.json` 的 `creation_selection` 都列出规则原文与选取后的字符数 `source_chars`、`sent_chars`。自动选择时，`handoffs` 列出用于省略上游步骤的整份依据类型。实际记录另含各文件省略的行号、所发摘要和完整请求字符数 `input_chars`。可与 `creation_input.txt` 对照。
 
-例如[《合影》](examples/E04-01/manifest.json)默认选取 15,648 个规则字符，完整规则为 28,859 个字符。项目文件和送模指南另计。字符数不能直接换算成费用或生成速度。
+例如[《合影》](examples/E04-01/manifest.json)默认选取 15,653 个规则字符，完整规则为 28,851 个字符。项目文件和送模指南另计。字符数不能直接换算成费用或生成速度。
 
 ## 外审包和修订兼容性
 
@@ -179,7 +185,7 @@ DIRECT 先校验[六份规则](references/G7_RULE_BINDINGS.json)的版本和 SHA
 - 使用 `image`、`audio`、`video` 类型的外部门禁证据时，创作端和回填端均须能在 PATH 找到 FFmpeg。程序会尝试解码一帧或一段音频。实际人物、音色、口型、字幕和同步情况仍需由独立审查者核对。纯文字流程无需安装 FFmpeg。
 - 新建运行目录的标识包含登记库文件名、Clip ID 和修订号。同目录的两个登记库即使使用相同片段编号和修订号，仍各自保存运行证据。不要在冻结与重导之间重命名登记库。已有旧目录按原记录读取。
 - 同一集的全审资料采用一致的规则版本与引用范围。不要把旧版局部摘取与全文绑定混用。同名发声人的固定音色需跨片段一致，获批例外按角色、版本、适用片段和时窗核对。对白单独标明发声窗，重复台词的跨切续声写在对应发声行。
-- Shot IR 进入正式编译前，来源合同的 `approved_facts` 须覆盖 `/model_constraints`。已确认或锁定的 `duration.value` 填正数秒数，须与镜头时间轴总长一致。变更画幅等参数后需重新取得对应批准。
+- Shot IR 进入正式编译前，来源合同的 `approved_facts` 须覆盖 `/model_constraints`。已确认或锁定的 `duration.value` 填不超过 30 的正数秒数，须与镜头时间轴总长一致。变更画幅等参数后需重新取得对应批准。
 - Shot IR 的摄影设计与来源齐全且符合编译条件时，编译器可生成 `PENDING_INDEPENDENT_REVIEW` 交接包。生成交接包后 `production_release` 仍为 `false`。
 
 ## 在本地检查
@@ -187,7 +193,7 @@ DIRECT 先校验[六份规则](references/G7_RULE_BINDINGS.json)的版本和 SHA
 使用 Python 3.11 或更高版本。在仓库根目录执行以下命令。示例和回归测试均不发起模型调用。
 
 ```sh
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-media.txt
 python tools/episode_rhythm.py examples/E03/E03-01.json examples/E03/E03-02.json
 python tools/direct_pipeline.py check examples/E02-01/manifest.json work/door-check.json
 python tools/direct_pipeline.py check examples/E01-01/manifest.json work/bookstore-check.json
@@ -208,7 +214,7 @@ python -m unittest discover -s tests -v
 
 ## 接入自己的剧集
 
-1. 参考[整集清单](examples/E03/E03-01.json)或[单段清单](examples/E02-01/manifest.json)建立独立目录。路径相对 manifest，源文件使用原始字节的 SHA256。锁稿、批准设计、必要相邻段和素材表需要实际绑定。独立文字空间图用 `location_map`，已有剧本或导演方案包含足够空间关系时直接复用。独立表演方案放在 `source_files`，标为 `kind: "acting_plan"`。仅填 `design` 备注会收到提示，正文不会进入创作。示例的 `final` 指向已存在的教学稿，只用于 `check`。正式创作需指定未占用的输出路径。
+1. 参考[整集清单](examples/E03/E03-01.json)或[单段清单](examples/E02-01/manifest.json)建立独立目录。路径相对 manifest，源文件使用原始字节的 SHA256。锁稿用 `kind: "locked_script"` 绑定。批准设计、必要相邻段和素材表也需要实际绑定。独立文字空间图用 `location_map`，已有剧本或导演方案包含足够空间关系时直接复用。独立表演方案放在 `source_files`，标为 `kind: "acting_plan"`。仅填 `design` 备注会收到提示，正文不会进入创作。示例的 `final` 指向已存在的教学稿，只用于 `check`。正式创作需指定未占用的输出路径。
 2. 首次设计只有允许范围时使用 `time_mode: "window"`。已有批准起止时使用 `time_mode: "exact"`。同一句话锁定出现两次时登记两个不同 ID。对白按清单顺序起声，允许同时开口和重叠。画面文字可写作“墙上的牌子写着「照相馆」”。实际对白另起一行标明时窗和说话人。`shot-01`、`S01` 和 `镜01` 指向同一镜，不能重复登记。
 3. 只写文本可以在编译后停止。整集任务按[导出说明](seedance-g7-reviewer/references/review-pack-export.md)登记和冻结。`run` 需要已登录的 Codex CLI，会调用模型进行创作。G7 独立外审由另一个 ChatGPT 上下文完成。
 4. 收到外审 JSON 后按[修订流程](references/external-g7-revision.md)建立意见索引。核对 `report_validation` 和证据边界，再按授权修订。`dialogue` 将原文、说话人、时间差异与 `performance_changes` 中的表演变化分开列出。程序不会给出生产发布批准。

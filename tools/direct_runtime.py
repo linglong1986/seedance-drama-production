@@ -402,7 +402,7 @@ def creation_prompt(data, sources, rules, *, audit=None, plan=None):
         "动作、视线、手位、声源和情绪接续。缺邻段依据列待核。\n"
         "关键近景点明原有神色、触发、变化何时收回或延续，允许脸和声音不同时改变。"
         + performance + "\n" + asset +
-        "按项目要求核实字幕限制，使用参考视频时核对原片字幕。回片前保持待验。\n"
+        "正片无对白字幕、无额外叠字、无人名条。字幕另交外挂 SRT，使用参考视频时核对原片字幕。回片前保持待验。\n"
         "execution_prompt 用十五栏，逐行写【栏目名】，无代码围栏、前言或额外栏目。"
         "光学与景别按镜号写主体和取景上下沿。时间轴用‘镜01，0–2秒’格式，动作行写姓名和起止。"
         "成像基调保留批准的类型、色彩、光线、肤色、空间明暗和具体视觉锚点。"
@@ -481,7 +481,7 @@ def _episode_task_bundles(args, current_directory, current_final, current_packet
     """Collect completed clip bundles for one episode without creating clip ZIPs."""
     episode_id = getattr(args, "episode", None) or episode_id_for_clip(args.clip)
     with closing(direct.connect(args.registry)) as db:
-        task_rows = [dict(row) for row in db.execute("SELECT * FROM direct_tasks ORDER BY rowid")
+        task_rows = [dict(row) for row in db.execute("SELECT * FROM direct_current_tasks ORDER BY registration_order")
                      if episode_id_for_clip(row["clip"]) == episode_id]
         scope = db.execute("SELECT tasks_json FROM direct_episode_scopes WHERE episode_id=?",
                            (episode_id,)).fetchone()
@@ -566,6 +566,17 @@ def export_episode_review_package(args, directory, final_path, packet, candidate
         check_series_voices(db, {episode_id})
         if waiting := check_handoff(db, args.registry, episode_id):
             raise ValueError("previous_episode_not_ready:" + waiting)
+    # Keep the original evidence immutable. A late rejection can downgrade a new export,
+    # but a frozen draft cannot be promoted without a new revision.
+    from seam_gate import manifest_gate
+    for item in bundles:
+        if any(f["kind"] == "model_prompt" for f in delivery_files(item["directory"])):
+            report = direct.load(item["directory"] / "model_check.json")
+            gate = manifest_gate(item["manifest_path"], item["manifest"], args.registry)
+            if report.get("delivery_state") == "DRAFT":
+                gate = report["canvas_gate"]
+            if gate["state"] in {"WAIT", "READY_TO_BIND"}:
+                item["draft"] = dict(delivery_state="DRAFT", submission_allowed=False, canvas_gate=gate)
     episode_directory = args.registry.resolve().parent / "runs" / "episodes" / episode_id
     episode_directory.mkdir(parents=True, exist_ok=True)
     with closing(direct.sqlite3.connect(episode_directory / ".g7-episode.lock", timeout=120)) as lock:
@@ -573,6 +584,7 @@ def export_episode_review_package(args, directory, final_path, packet, candidate
         # Keep every returned path immutable, including runs in sibling registries.
         snapshot = {
             "exporter": g7_review_pack.SCRIPT_VERSION,
+            "drafts": [b.get("draft") for b in bundles],
             "clips": [[b["clip_id"], b["revision"], b["source_hash"],
                        [b["frozen_hashes"][name] for name in FROZEN_FILES]] for b in bundles],
             "excluded": [[r["clip"], r["revision"], r["result"]] for r in task_rows if r["state"] == "FAILED"],
@@ -620,6 +632,8 @@ def _write_episode(episode_id, bundles, task_rows, episode_directory):
     for bundle in bundles:
         manual_sections.extend([
             f"## Clip {bundle['clip_id']} / {bundle['revision']}", "",
+            *(["**DRAFT 预排稿，禁止提交画布。** 仅供核对，详见预排目录和根索引。"
+               + json.dumps(bundle["draft"]["canvas_gate"], ensure_ascii=False)] if "draft" in bundle else []),
             bundle["packet"].rstrip(), "", "---", "",
         ])
     manual_input.write_text("\n".join(manual_sections), encoding="utf-8", newline="\n")
@@ -628,7 +642,8 @@ def _write_episode(episode_id, bundles, task_rows, episode_directory):
         "episode_id": episode_id,
         "g7_state": "G7=NOT_RUN",
         "clips": [{"clip_id": item["clip_id"], "revision": item["revision"],
-                   "candidate_sha256": item["candidate_sha256"], "review_context_required": True} for item in bundles],
+                   "candidate_sha256": item["candidate_sha256"], "review_context_required": True,
+                   **item.get("draft", {})} for item in bundles],
         "excluded_tasks": [{"clip_id": row["clip"], "revision": row["revision"],
                             "state": row["state"], "result": row["result"]}
                            for row in task_rows if row["state"] == "FAILED"],
@@ -683,9 +698,11 @@ def _write_episode(episode_id, bundles, task_rows, episode_directory):
         if context.is_file():
             add_bound_file(context, f"依据/{clip_root}/review_context.json",
                            "逐镜和证据目录，用于外审回填交叉核验", "review_context", bundle["frozen_hashes"]["review_context.json"])
+        section = "预排" if "draft" in bundle else "送模"
+        purpose = "DRAFT 预排稿，仅供审查，禁止提交" if "draft" in bundle else "十五栏对应的送模稿、末步指南或对照记录"
         for row in delivery_files(bundle["directory"]):
-            add_bound_file(bundle["directory"] / row["path"], f"送模/{clip_root}/" + row["path"],
-                           "十五栏对应的送模稿、末步指南或对照记录", row["kind"], row["sha256"])
+            add_bound_file(bundle["directory"] / row["path"], f"{section}/{clip_root}/" + row["path"],
+                           purpose, row["kind"], row["sha256"])
         check_path = bundle["directory"] / "check.json"
         if check_path.is_file():
             add_bound_file(check_path, f"核验/{clip_root}/确定性检查.json",
@@ -757,7 +774,7 @@ def g7_prompt(contract, sources, rules, final, check, review_contracts, bindings
     contract_refs = [{key: row[key] for key in ("id", "path", "sha256")} for row in review_contracts]
     delivery = ""
     if any(row["id"] == "MODEL-PROMPT" for row in evidence_catalog):
-        delivery = ("对照送模目录的 MODEL-PROMPT 与十五栏。G7-05、08、09 联查动作因果、构图、"
+        delivery = ("对照送模目录或本段预排目录的 MODEL-PROMPT 与十五栏。预排稿禁止提交。G7-05、08、09 联查动作因果、构图、"
                     "重复发声、人物与接缝。按原稿定位，附送模稿行号。十五栏格式只查原稿。"
                     "回执仍绑定十五栏候选，不得据此宣称送模稿已独立获批。\n")
     elif contract.get("delivery") == "model_prompt":
@@ -814,6 +831,9 @@ def run_direct(args):
     tick, started = time.perf_counter(), utc()
     with closing(direct.connect(args.registry)) as db:
         task = dict(direct.get_task(db, args.clip, args.revision))
+        if not db.execute("SELECT 1 FROM direct_current_tasks WHERE clip=? AND revision=?",
+                          (args.clip, args.revision)).fetchone():
+            raise ValueError("inactive_revision")
         episode = episode_id_for_clip(args.clip)
         check_series_voices(db, {episode})
         if waiting := check_handoff(db, args.registry, episode, writing=task):
@@ -933,14 +953,19 @@ def run_direct(args):
         if checked["errors"]:
             return summary
         candidate_sha256 = direct.digest(final_path)
+        from seam_gate import manifest_gate
+        summary["canvas_gate"] = manifest_gate(manifest, data, args.registry)
         if guide is not None:
             summary["model_delivery"] = model_prompt.save_delivery(
-                directory, data, final_path, json.loads(response).get("model_prompt"), guide)
-        from seam_gate import manifest_gate
-        summary["canvas_gate"] = manifest_gate(manifest, data)
+                directory, data, final_path, json.loads(response).get("model_prompt"), guide,
+                gate=summary["canvas_gate"])
         delivery = summary.get("model_delivery", {})
         if summary["canvas_gate"]["state"] in ("WAIT", "READY_TO_BIND") and "path" in delivery:
             delivery["draft_path"] = delivery.pop("path")
+            delivery.update(status="DRAFT", submission_allowed=False)
+        elif "path" in delivery:
+            from take_binding import binding
+            delivery["binding"] = binding(manifest, data, Path(delivery["path"]))
         evidence_catalog = build_evidence_catalog(
             sources, review_contracts, rules, final_path, check_path, external_evidence
         )

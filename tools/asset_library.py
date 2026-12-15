@@ -404,16 +404,14 @@ def grid_job(index, base, uid, mode=None, *, age="default", light=None, side=Non
     master = approved(index, base, [key])[key]
     require(master["entity_id"] == uid and master["asset_type"] == MASTER
             and master.get("age_stage", "default") == age, "wrong_headshot:" + key)
+    previous = next((r for r in reversed(index["assets"]) if r.get("asset_type") == GRID
+                     and r.get("entity_id") == uid and r.get("appearance_variant") == variant
+                     and r.get("parent_asset_ids") == [key] and r.get("approval_status") == "APPROVED"), None)
     if mode is None:
-        previous = next((r for r in reversed(index["assets"]) if r.get("asset_type") == GRID
-                         and r.get("entity_id") == uid and r.get("appearance_variant") == variant
-                         and r.get("parent_asset_ids") == [key] and r.get("approval_status") == "APPROVED"), None)
-        if previous:
-            mode = previous["template_id"]
-            light = light or previous.get("light")
-            side = side or previous.get("side")
-        else:
-            mode = "B"
+        mode = previous["template_id"] if previous else "B"
+    if previous and previous["template_id"] == mode:
+        light = light if light is not None else previous.get("light")
+        side = side if side is not None else previous.get("side")
     if mode == "B" and light is None:
         light = entity.get("grid_light") or index.get("style", {}).get("grid_light") or "中性白"
     spec = grid_spec(mode, light, side)

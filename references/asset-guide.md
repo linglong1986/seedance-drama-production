@@ -8,7 +8,7 @@
 
 > 本场沿用原版 Locations，先做文字空间图。按第一集节拍核对上一集末态、机位、听者反应和固定音色，逐段编译，导出本集 G7 外审包。
 
-下列命令从 Skill 根目录运行，需要 Python 3.11+，依赖见 [requirements.txt](../requirements.txt)。Pillow 用于图片解码检查和模拟测试。音视频登记和完整回归还需要在 PATH 中安装 FFmpeg。所有 visual_assets 命令均为本地文件操作，零模型调用。用 [E03 案例](../examples/asset-flow/README.md) 可直接试跑。示意文件名 `project/` 指你的项目，在实际工作中换为相应路径。
+下列命令从 Skill 根目录运行，需要 Python 3.11+，依赖见 [requirements.txt](../requirements.txt)。Pillow 用于图片解码检查和模拟测试。音视频登记需要 PATH 中有 FFmpeg 和 ffprobe。回片验收和完整回归用 `python -m pip install -r requirements-media.txt` 安装含 OpenCV 的依赖。所有 visual_assets 命令均为本地文件操作，零模型调用。用 [E03 案例](../examples/asset-flow/README.md) 可直接试跑。示意文件名 `project/` 指你的项目，在实际工作中换为相应路径。
 
 ## 1　文字设计
 

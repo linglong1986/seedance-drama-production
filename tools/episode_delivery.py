@@ -8,10 +8,15 @@ import html
 import json
 import math
 import re
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
+
+import subtitle_history
+from direct_pipeline import validate_duration
 from seam_frame import digest, require, run
+from take_binding import verify_take
 
 
 def read(p):
@@ -57,8 +62,16 @@ def plan(path):
         require(group["clips"], "empty_group")
         seen = set()
         for c in group["clips"]:
-            m = read(path.parent / c["manifest"])
+            manifest = (path.parent / c["manifest"]).resolve(strict=True)
+            m = read(manifest)
+            c["manifest_path"] = str(manifest)
+            c["manifest_sha256"] = digest(manifest)
+            if spec.get("registry"):
+                c["registry_path"] = str((path.parent / spec["registry"]).resolve())
+            if "revision" in m or "version" in m or c.get("binding"):
+                c["versioned"] = True
             key = slug(m["clip_id"])
+            validate_duration(m["duration_s"], key)
             require(key.casefold() not in seen, "duplicate_clip")
             seen.add(key.casefold())
             c["id"], c["duration_ms"] = key, seconds(m["duration_s"])
@@ -192,6 +205,9 @@ def sheets(out, name, samples):
 
 def scan(path, out):
     groups=plan(path)
+    spec = read(path)
+    root = (path.parent / spec["registry"]).resolve(strict=True).parent if spec.get("registry") else path.parent
+    stamp = subtitle_history.start_scan(root)
     out.mkdir(parents=True,exist_ok=False)
     cue_table(groups,out/"分镜字幕表.csv")
     review={}
@@ -202,6 +218,7 @@ def scan(path, out):
         review[g["id"]]={}
         for c in g["clips"]:
             try:
+                verify_take(c)
                 c["qc"], samples=check_video((path.parent/c["video"]).resolve(),c)
                 c["qc"]["sheets"]=sheets(folder,c["id"],samples)
                 c["status"]="DECODED"
@@ -210,11 +227,16 @@ def scan(path, out):
                     failed=True
                 review[g["id"]][c["id"]]=dict(sha256=c["qc"]["sha256"],burned="NOT_REVIEWED",
                     actual_ms={r["id"]:None for r in c["lines"]}, notes=[])
-            except (OSError,ValueError,KeyError,IndexError,TypeError,subprocess.SubprocessError) as e:
+            except (OSError,ValueError,KeyError,IndexError,TypeError,sqlite3.Error,subprocess.SubprocessError) as e:
                 c.update(status="BLOCKED",error=str(e))
                 failed=True
             print(c["id"],c["status"],c.get("error",""))
-    dump(out/"scan.json",dict(format="seedance-scan/1",spec_sha256=digest(path),groups=groups))
+    scan_path = out / "scan.json"
+    dump(scan_path,dict(format="seedance-scan/2",spec_sha256=digest(path),groups=groups,history=stamp))
+    for g in groups:
+        for c in g["clips"]:
+            if c["status"] == "FAIL_SUBTITLES_HUMAN_REVIEW":
+                subtitle_gate(scan_path, g["id"], c, review[g["id"]][c["id"]])
     dump(out/"review.template.json",review)
     return int(failed)
 
@@ -228,21 +250,25 @@ def subtitle_gate(scan_path, group, row, review):
         return "MISSING_STREAM_CHECK"
     require(re.fullmatch("[0-9a-f]{64}",q["sha256"]), "invalid_source_sha256")
     marker=scan_path.parent/("人工复核-"+q["sha256"]+".json")
+    stamp = read(scan_path).get("history")
+    require(stamp, "rescan_with_project_history")
     flag=review.get("burned")
     if q["subtitle_streams"] or flag=="FOUND" or row["status"]=="FAIL_SUBTITLES_HUMAN_REVIEW":
         state="FAIL_SUBTITLES_HUMAN_REVIEW"
     elif flag=="SUSPECTED":
         state="HOLD_SUBTITLES_HUMAN_REVIEW"
-    elif marker.exists():
+    elif marker.exists() or subtitle_history.quarantine(stamp, q["sha256"]):
         return "LOCKED_FOR_HUMAN_REVIEW"
     elif review.get("sha256")!=q["sha256"] or flag!="NOT_SEEN":
         return "WAIT_VISUAL_REVIEW"
     else:
         return "SAMPLE_CHECKED" if row["status"]=="DECODED" else "BLOCKED"
+    finding = dict(state=state, group=group, clip=row["id"], video=row.get("video"),
+                   scan_sha256=digest(scan_path), sha256=q["sha256"], subtitle_streams=q["subtitle_streams"],
+                   burned=flag, notes=review.get("notes",[]), sheets=q.get("sheets",[]))
+    subtitle_history.quarantine(stamp, q["sha256"], finding)
     if not marker.exists():
-        dump(marker,dict(state=state, group=group, clip=row["id"], video=row.get("video"),
-                         sha256=q["sha256"], subtitle_streams=q["subtitle_streams"], burned=flag,
-                         notes=review.get("notes",[]), sheets=q.get("sheets",[])))
+        dump(marker, finding)
     return state
 
 
@@ -257,14 +283,17 @@ def audit(scan_path, reviews):
     return int(failed)
 
 
-def reviewed(scan_path, group, clip, video, review, expected):
+def reviewed(scan_path, group, clip, video, review, expected, *, registry=None):
     data=read(scan_path)
-    require(data["format"]=="seedance-scan/1", "bad_scan_format")
+    require(data["format"]=="seedance-scan/2", "rescan_with_project_history")
+    if registry:
+        require(Path(data["history"]["root"]) == Path(registry).resolve().parent, "wrong_review_project")
     rows=[c for g in data["groups"] if g["id"]==group for c in g["clips"] if c["id"]==clip]
     require(len(rows)==1, "missing_or_failed_scan")
     verdict=subtitle_gate(scan_path,group,rows[0],review)
     require(verdict=="SAMPLE_CHECKED",verdict+":"+clip)
     row=rows[0]
+    verify_take(row, registry)
     q=row["qc"]
     require(digest(video)==q["sha256"]==review["sha256"]==expected, "stale_scan_or_review")
     require(q["video_frames"]==q["cv_frames"]>0 and q["samples"] and q["sheets"],"missing_checks")
@@ -374,8 +403,14 @@ def main():
     check=sub.add_parser("audit")
     check.add_argument("out",type=Path)
     check.add_argument("review",type=Path)
+    resolve = sub.add_parser("resolve", help="record a documented human false-positive decision")
+    resolve.add_argument("out", type=Path)
+    resolve.add_argument("decision", type=Path)
     a=p.parse_args()
     try:
+        if a.mode == "resolve":
+            print(subtitle_history.resolve_false_positive(a.out / "scan.json", a.decision))
+            return 0
         if a.mode=="audit":
             return audit(a.out/"scan.json",read(a.review))
         if a.mode=="plan":
@@ -386,7 +421,7 @@ def main():
             return scan(a.spec,a.out)
         else:
             report(a.spec,a.out,a.review)
-    except (OSError,ValueError,KeyError,TypeError,ImportError) as e:
+    except (OSError,ValueError,KeyError,TypeError,ImportError,sqlite3.Error) as e:
         p.error(str(e))
 
 
