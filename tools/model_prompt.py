@@ -37,12 +37,12 @@ def delivery_sections(guide):
 def guide_text(*, omitted_groups=()):
     """Use the shorter method excerpts only alongside the reviewed Clip rules."""
     guide = GUIDE.read_text(encoding="utf-8")
-    writer = [34, 35, 36, 60, 135, 150, 206, 208]
+    writer = [34, 35, 36, 60, 108, 114, 117, 135, 150, 159, 196, 202, 206, 208, 226]
     if "other_stages" in omitted_groups:
         excerpt = delivery_sections(guide)
         if excerpt != guide:
             guide = excerpt
-            writer = [35, 36, 60, 206, 208]
+            writer = [35, 36, 60, 114, 117, 196, 206, 208, 226]
     if "speech" in omitted_groups:
         writer = [n for n in writer if n not in (60, 150)]  # Voice continuity and voice profile.
     if "media" in omitted_groups:

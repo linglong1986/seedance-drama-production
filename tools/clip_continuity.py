@@ -6,7 +6,7 @@ from pathlib import Path
 from clip_framing import SHOT_ROW, scene_sizes
 from direct_dialogue import (CANONICAL, NATURAL, QUOTE, TIME_WINDOW, VOICE_LINE,
                              align_split_dialogue, dialogue_records, sections_of, shot_number)
-from g7_validation import _validate_evidence_refs
+from g7_validation import _LOCATOR_RE, _validate_evidence_refs
 from voice_continuity import source_catalog
 
 
@@ -28,8 +28,8 @@ def _state(track, at):
     return value
 
 
-def camera_views(data):
-    """Project selected landmarks onto a level camera's horizontal axis at shot start."""
+def _validate_legacy_views(data):
+    """Compatibility check for older manifests only. Never supply inferred positions to writers."""
     spec = data["continuity"]
     marks = spec.get("marks", {})
     shots = {s["id"]: s["time"][0] for s in data["shots"]}
@@ -41,29 +41,48 @@ def camera_views(data):
         return xy
 
     for shot, view in spec.get("views", {}).items():
+        if isinstance(view, list):
+            continue
         _check(shot in shots and isinstance(view, dict) and set(view) == {"camera", "from", "toward", "show"}
                and isinstance(view["show"], list) and view["show"] and all(_text(s) for s in view["show"])
                and len(view["show"]) == len(set(view["show"])), "invalid_view", shot)
         x, y = point(view["from"])
         tx, ty = point(view["toward"])
         dx, dy = tx - x, ty - y
-        projected, locations = [], []
         for name in view["show"]:
             track = spec["states"].get(name)
             mark = _state(track, shots[shot]) if track else name
             u, v = point(mark)
-            if track:
-                locations.append(name + "在" + mark)
             depth = (u - x) * dx + (v - y) * dy
             _check(depth > 0, "behind_camera", shot + ":" + name)
-            screen = ((u - x) * dy - (v - y) * dx) / depth
-            side = "画中" if abs(screen) < 1e-8 else "画左" if screen < 0 else "画右"
-            projected.append((screen, depth, name + "在" + side, name))
-        projected.sort()
-        near = "、".join(row[3] for row in sorted(projected, key=lambda r: r[1]))
-        order = "，由近到远为" + near if len(set(p[1] for p in projected)) == len(projected) > 1 else ""
-        placement = "，".join(locations) + "。" if locations else ""
-        yield f"{shot}，{view['camera']}起幅，" + placement + "，".join(p[2] for p in projected) + order
+
+
+def blocking_notes(data, sources):
+    """Quote only the selected lines of the bound map, script or shot design."""
+    views = data["continuity"].get("views", {})
+    _check(isinstance(views, dict) and views.keys() <= {s["id"] for s in data["shots"]},
+           "invalid_view", data["clip_id"])
+    if not views:
+        return
+    catalog = source_catalog(sources)
+    for row in data["shots"]:
+        shot = row["id"]
+        refs = views.get(shot)
+        if not isinstance(refs, list):
+            continue
+        _check(refs, "invalid_view_sources", shot)
+        _validate_evidence_refs(refs, catalog, "continuity_view")
+        for ref in refs:
+            match = _LOCATOR_RE.fullmatch(ref)
+            source = sources[int(match["id"].split("-")[1]) - 1]
+            _check(source.get("kind") in {"location_map", "director_design", "locked_script"},
+                   "invalid_view_source", ref)
+            first = int(match["start"])
+            last = int(match["end"] or first)
+            offset = (source.get("line_range") or [1])[0]
+            lines = source["content"].splitlines()[first - offset:last - offset + 1]
+            _check(any(line.strip() for line in lines), "empty_view_source", ref)
+            yield f"{shot}，原文依据：" + "\n".join(lines)
 
 
 def validate(data, sources):
@@ -94,7 +113,8 @@ def validate(data, sources):
             last, value = change["at_s"], change["to"]
         _check(value == track["out"], "unexplained_out", key)
     _check(isinstance(spec.get("cues", []), list), "invalid_cues", data["clip_id"])
-    list(camera_views(data))
+    list(blocking_notes(data, sources))
+    _validate_legacy_views(data)
     return checkpoints(data)
 
 
@@ -240,7 +260,7 @@ def check_registered(db, data, plan):
     require_joins(state_joins([*ordered, data]), clip)
 
 
-def writer_brief(data, plan=None):
+def writer_brief(data, plan=None, sources=()):
     """A short, positive brief for an isolated writer. No future clips or banned imagery."""
     spec = data["continuity"]
     anchors = spec["anchors"]
@@ -249,7 +269,7 @@ def writer_brief(data, plan=None):
     sizes = scene_sizes(plan, data) if plan else {}
     if "first" in sizes:
         lines.append("首镜起幅用" + sizes["first"] + "，直接接住上一拍。")
-    lines.extend(camera_views(data))
+    lines.extend(blocking_notes(data, sources))
     voices = {d["id"]: d for d in data["dialogue"]}
     for cue in spec.get("cues", []):
         when = "本镜开始" if "at_s" not in cue else f"{cue['at_s']}秒"

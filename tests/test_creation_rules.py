@@ -136,6 +136,12 @@ class CreationRulesTests(unittest.TestCase):
             self.assertIn(term, short)
         self.assertNotIn("## 表演核对示例", short)
         self.assertIn("## 表演核对示例", full)
+        for guide in (short, full):
+            for wording in ("Foreground / midground / background", "positions, orientation, gaze",
+                            "Across internal cuts hold", "Left/right is from the camera"):
+                self.assertIn(wording, guide)
+            self.assertNotIn("REBECCA", guide)
+            self.assertNotIn("x 30%", guide)
         for changed in (full.replace("## 对照交付", "## 改名"), full.replace("## 表演核对示例", "## 改名"), full + "\n## 只整理最终措辞",
                         "## 表演核对示例\n## 只整理最终措辞\n"):
             self.assertEqual(model_prompt.delivery_sections(changed), changed)

@@ -58,11 +58,20 @@ def project(scene):
         # Different crops may describe different visible subsets of the same physical instant.
         cut = row.get("cut", {"landing": row["out"], "opening": row["out"]})
         require(isinstance(cut, dict) and set(cut) == {"landing", "opening"}, "invalid_scene_cut")
+        # New views cite the approved layout and directing notes. Keep the older
+        # manifest shape when reopening a project that already supplied cameras.
+        views = {}
+        for shot, refs in row.get("views", {}).items():
+            if isinstance(refs, str) and refs in scene.get("cameras", {}):
+                views[shot] = dict(camera=refs, **scene["cameras"][refs])
+            else:
+                require(isinstance(refs, list) and refs, "invalid_view_sources:" + shot)
+                views[shot] = refs
         cards[row["clip_id"]] = {
             "in": incoming, "out": row["out"], "states": tracks, "cues": row.get("cues", []),
             "retired_assets": sorted(retired),
-            "views": {shot: dict(camera=name, **scene["cameras"][name]) for shot, name in row.get("views", {}).items()},
-            "marks": scene.get("marks", {}),
+            "views": views,
+            **({"marks": scene["marks"]} if "marks" in scene else {}),
             "anchors": dict(fixed=scene["fixed"], first=opening, last=cut["landing"]),
         }
         incoming, opening = row["out"], cut["opening"]
@@ -114,11 +123,11 @@ def plan_scene(path, manifests, *, write=False):
         direct.validate_manifest(data)
         verify(data, manifest.parent)
         sources = [read_bound(manifest.parent, s) for s in data["source_files"]]
-        validate(data, sources)
         signature = shared_signature(scene, data)
         if shared is None:
             shared = signature
         require(shared == signature, "scene_asset_changed:" + clip)
+        validate(data, sources)
         # The entire plan is evidence for G7. Only this clip's projection reaches the writer.
         proof = dict(kind="scene_plan", path=os.path.relpath(path, manifest.parent), sha256=digest, shared_sha256=shared)
         protected = data.setdefault("protected_files", [])
@@ -131,7 +140,7 @@ def plan_scene(path, manifests, *, write=False):
             require(not output.exists() and output.resolve() != direct.resolve(manifest.parent, data["final"]),
                     "new_scene_manifest_required:" + str(output))
         outputs[output] = data
-        briefs[clip] = writer_brief(data, plan)
+        briefs[clip] = writer_brief(data, plan, sources)
     require(not episode_voice_conflicts(bundles), "inconsistent_scene_voice")
     if write:
         for output, data in outputs.items():

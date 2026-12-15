@@ -362,10 +362,12 @@ def creation_prompt(data, sources, rules, *, audit=None, plan=None):
                   "「姓名音色参考：素材标记；仅取起点–终点秒」，逐人保留音频源区间，使用同一真实标记。")
     if data.get("voice_exceptions"):
         performance += "本段存在获批的换声例外，只用本段绑定的 voice_ref，基准版本和批准依据留在清单。"
-    performance += ("同场按一张俯视图排戏，人物和群演按地标定位，主光、布景和道具归属沿用。"
-                    "换机位只改变视角，重新推导画面左右、景深层次、遮挡和眼线，保留本视角可见的共同地标。"
-                    "画外延续，切回仍在原处，除非剧情有走位或状态变化。首帧接住上段结果，动作向下一拍推进，"
-                    "不重演已完成动作。已清空处只写现在的表面。用同版静态参考独立生成，不依赖上段视频或续拍。")
+    performance += ("依照已绑定的空间图和分镜写【空间布局】的前中后景、光源、机位和路线。"
+                    "【首帧与站位】写谁在何处、朝向、目光、双手与物件、两人之间有什么。画面左右以摄影机为准，手按本人左右。"
+                    "同机位同取景回切复用构图，反打保留前景肩侧与视线。仅用已批准的画面比例，不补造坐标。"
+                    "用动作写清背景人物何时因何事移动、走到哪里，物件何时换手或消耗，结果留在哪里。"
+                    "首帧直接写可见结果，已完成的动作不重演。画外状态继续，切回时按当前状态写。"
+                    "同场用同版静态视觉参考独立生成，不依赖上段视频或续拍。")
     if data.get("dialogue"):
         performance += ("画内发声动作先写姓名紧跟开口动作，再交代看谁。同框听者的无声反应另写，画外声、心声和旁白不借用画内人口型。"
                         "对照说话时的物件状态，区分事实、误解和谎言。")
@@ -375,8 +377,8 @@ def creation_prompt(data, sources, rules, *, audit=None, plan=None):
         # Keep the negative examples and other clips' states out of the writer packet.
         contract["continuity"] = {k: v for k, v in data["continuity"].items()
                                   if k not in {"cues", "anchors", "in", "out", "retired_assets", "marks", "views"}}
-        contract["continuity"]["本段接戏"] = clip_continuity.writer_brief(data, plan)
-        performance += ("先按本段接戏排动作，把各镜起幅的可见方位写进对应镜。逐字保留同场固定短语、首帧和落幅，十五栏分别放在对应栏目、"
+        contract["continuity"]["本段接戏"] = clip_continuity.writer_brief(data, plan, sources)
+        performance += ("按本段接戏中的原文依据排动作，执行稿与送模稿都保留各镜可见方位。逐字保留同场固定短语、首帧和落幅，十五栏分别放在对应栏目、"
                         "【首帧与站位】和【正向锁定】，送模稿放在对应首末镜。逐句接戏短语逐字写入本镜动作行，"
                         "十五栏动作窗覆盖指定时刻。镜外状态留在设计里，不提前揭示。字段、行号和检查记录不进正文。")
     elif data.get("continuity", {}).get("cues"):

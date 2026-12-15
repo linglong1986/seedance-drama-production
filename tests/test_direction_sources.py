@@ -16,6 +16,23 @@ REF = ROOT / "references"
 
 
 class DirectionSourceTests(unittest.TestCase):
+    def test_v12_english_template_matches_full_original_and_bilingual_notes(self):
+        templates = ROOT / "seedance-prompt-compiler/references"
+        original = (templates / "template-v1.2-en.txt").read_bytes()
+        expected = "57d7eb4e35d5fc76b4aea3cf9b123338c6adb66d8b766e2fd9cc4a845b97c293"
+        self.assertEqual(hashlib.sha256(original).hexdigest(), expected)
+        notes = (templates / "template-v1.2-en-notes.md").read_text(encoding="utf-8")
+        self.assertIn(expected, notes)
+        self.assertIn("(template-v1.2-en.txt)", notes)
+        self.assertIn("(template-v1.2.txt)", notes)
+        en = original.decode().splitlines()
+        zh = (templates / "template-v1.2.txt").read_text(encoding="utf-8").splitlines()
+        self.assertEqual((len(en), len(zh)), (418, 634))
+        for english, chinese, phrase in [(258, 419, "LOCATION MAP"), (268, 428, "FIRST FRAME"),
+                                        (344, 511, "MOVEMENT RULE"), (416, 617, "POSITIVE LOCKS")]:
+            self.assertIn(phrase, en[english - 1])
+            self.assertIn(phrase, zh[chinese - 1])
+
     def test_source_map_reconstructs_five_copies(self):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "audit" / "rules.csv"

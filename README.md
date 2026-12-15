@@ -30,7 +30,7 @@
 
 **一段可以有多个镜头。** 双人中景、交接物件的手部特写、接收者的反应都可以排在同一段。需要分段时，Skill 先找动作落稳的时刻，再按画布时长范围选择最少的段数。已锁定的切点照旧。
 
-见[同场接戏](references/scene-continuity.md)。用一张俯视图推导各机位，人物走位和物件变化只登记一次。对照[第一段中景](examples/E03/E03-01.model.txt)和[第二段近景](examples/E03/E03-02.model.txt)，切点上两人的手仍搭着同一条围裙。下面的命令可离线预览两段分工。
+见[同场接戏](references/scene-continuity.md)。原版 Locations 定空景与地标，Prompt Writer 把人物和道具落实到每镜。包内含 v1.2 [英文原稿](seedance-prompt-compiler/references/template-v1.2-en.txt)、[中文译稿](seedance-prompt-compiler/references/template-v1.2.txt)和[站位逐项对照](seedance-prompt-compiler/references/template-v1.2-en-notes.md)。对照[第一段中景](examples/E03/E03-01.model.txt)和[第二段近景](examples/E03/E03-02.model.txt)，切点上两人的手仍搭着同一条围裙。下面的命令可离线预览两段分工。
 
 ```sh
 python tools/scene_plan.py examples/E03/scene.json examples/E03/E03-01.json examples/E03/E03-02.json

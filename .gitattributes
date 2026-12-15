@@ -13,6 +13,7 @@ examples/E02-01/*.md -text
 # Preserve hashes of the original sources on autocrlf checkouts.
 seedance-*/references/*.source.md -text
 seedance-prompt-compiler/references/template-v1.2.txt -text
+seedance-prompt-compiler/references/template-v1.2-en.txt -text
 references/*.md -text
 references/*.txt -text
 SEEDANCE25_DYNAMIC_CONSTRAINTS_R2.md -text

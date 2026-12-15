@@ -109,33 +109,43 @@ class SceneTests(unittest.TestCase):
             candidate.write_text(original.replace("双人中景", sizes))
             self.assertEqual(not direct.check(path)["errors"], ok)
 
-    def test_angular_projection_respects_camera_depth_and_crop(self):
-        self.plan["marks"].update(南侧=[0, -3], 北侧=[0, 3], 东侧=[3, 0], 柱旁=[1, 0])
-        self.plan["initial"]["罗姨"] = "柱旁"
-        for mark, expected in [("南侧", "姚宁在画左，罗姨在画右"), ("北侧", "罗姨在画左，姚宁在画右"),
-                               ("东侧", "由近到远为罗姨、姚宁")]:
-            self.plan["cameras"]["东南平视"]["from"] = mark
-            data = direct.load(self.paths[1])
-            data["continuity"] = scene_plan.project(self.plan)["E03-02"]
-            tight, wide = list(continuity.camera_views(data))
-            self.assertIn("台角在画中", tight)
-            self.assertNotIn("罗姨", tight)
-            self.assertIn("姚宁在柜台西侧，罗姨在柱旁", wide)
-            self.assertIn(expected, wide)
-            self.assertEqual(data["continuity"]["states"]["罗姨"]["in"], "柱旁")
+    def test_reuse_approved_camera_setup_but_only_quote_hands_in_insert(self):
+        result = scene_plan.plan_scene(self.scene, self.paths)
+        first, second = result["briefs"].values()
+        layout = (self.root / "location-map.md").read_text().splitlines()
+        self.assertIn("shot-01，原文依据：" + layout[20], first)
+        self.assertIn("shot-01，原文依据：" + layout[21], second)
+        self.assertIn("shot-02，原文依据：" + layout[20], second)
+        self.assertNotIn("shot-01，原文依据：" + layout[20], second)
+        self.assertNotIn("回原双人中景", "".join(first))
+        self.assertNotIn("E03-01 / 01", "".join(second))
 
-    def test_motion_changes_only_the_later_view(self):
-        self.plan["marks"]["门口"] = [1, 1]
-        self.rows[1]["changes"]["姚宁"] = [dict(at_s=4, to="门口", ref="SOURCE-04#L16")]
+    def test_blocking_respects_allowed_excerpt_and_shot_order(self):
         data = direct.load(self.paths[1])
-        data["continuity"] = scene_plan.project(self.plan)["E03-02"]
-        view = list(continuity.camera_views(data))[1]
-        self.assertIn("姚宁在画右", view)
-        self.assertIn("姚宁在门口", view)
-        self.assertNotIn("柜台西侧", view)
-        self.assertEqual(data["continuity"]["states"]["姚宁"]["in"], "柜台西侧")
+        data["continuity"] = {"views": {"shot-02": ["SOURCE-01#L9"], "shot-01": ["SOURCE-01#L7-L8"]}}
+        sources = [dict(content="先在桌边。\n听到指令才起身。\n走到门口停下。", line_range=[7, 9], kind="director_design")]
+        self.assertEqual(list(continuity.blocking_notes(data, sources)),
+                         ["shot-01，原文依据：先在桌边。\n听到指令才起身。", "shot-02，原文依据：走到门口停下。"])
+        data["continuity"]["views"]["shot-01"] = ["SOURCE-01#L6"]
+        with self.assertRaisesRegex(ValueError, "outside_bound_range"):
+            list(continuity.blocking_notes(data, sources))
 
-    def test_standing_behind_the_camera_cannot_be_declared_visible(self):
+    def test_reject_wrong_shot_or_non_layout_evidence_before_writing(self):
+        for views, error in [({"shot-01": ["SOURCE-02#L1"]}, "invalid_view_source"),
+                             ({"shot-99": ["SOURCE-03#L21"]}, "invalid_view"),
+                             ({"shot-01": ["SOURCE-03#L99"]}, "out_of_range")]:
+            self.rows[0]["views"] = views
+            with self.assertRaisesRegex(ValueError, error):
+                self.bind()
+            self.assertFalse(list(self.root.glob("*.planned.json")))
+
+    def test_legacy_coordinates_do_not_invent_a_new_blocking_note(self):
+        self.plan["marks"] = {"台角": [0, 0], "东南机位": [2, -2], "柜台西侧": [-1, 0]}
+        self.plan["cameras"] = {"旧机位": {"from": "东南机位", "toward": "台角", "show": ["姚宁"]}}
+        self.rows[0]["views"] = {"shot-01": "旧机位"}
+        direct.write(self.scene, self.plan)
+        brief = scene_plan.plan_scene(self.scene, self.paths)["briefs"]["E03-01"]
+        self.assertNotIn("画左", "".join(brief))
         self.plan["marks"]["柜台西侧"] = [3, -3]
         with self.assertRaisesRegex(ValueError, "behind_camera"):
             self.bind()
@@ -247,8 +257,10 @@ class SceneTests(unittest.TestCase):
             self.assertIn("末镜落幅用中景" if clip == "E03-01" else "首镜起幅用近景", packet)
             self.assertNotIn("姚宁开口", packet)
             self.assertNotIn("scene.json", packet)
-            self.assertIn("姚宁在柜台西侧，罗姨在柜台北侧。姚宁在画左", packet)
-            self.assertIn("姚宁在画左，罗姨在画右", packet)
+            self.assertIn("原文依据：- 动作轴为两名角色之间的连线", packet)
+            self.assertIn("西侧的姚宁映到画左略近，北侧的罗姨在画右略远", packet)
+            self.assertIn("画面左右以摄影机为准", packet)
+            self.assertNotIn("同场按一张俯视图", packet)
             if clip == "E03-01":
                 self.assertNotIn("罗姨迎着她的目光开口", packet)
             response = dict(execution_prompt=(self.root / (clip + ".txt")).read_text(),
