@@ -16,6 +16,8 @@
 - 按[绑定清单](../references/G7_RULE_BINDINGS.json)核对六份规则。DIRECT 按[本段条件](../README.md)选取创作原文，需完整规则可设 `"creation_rule_mode": "full"`。G7 全审读全文。历史资料按需追溯，示例设定不带入项目。
 - 缺关键依据或入口无法执行时，只暂停受影响片段，列明缺口交上游。素材核听、入口与回片未验时在正文外标 OPEN。
 
+同场拆段的送模稿先查[串行接戏与字幕交付](serial-delivery.md)。文字冻结和外审包不解除上段实片依赖。缺接镜帧只交草稿。回片交付另列章集原片、外置字幕、下载解码记录和复查项。原片有画内字幕或字幕轨判不合格并交人工，疑似或未查先挂起。禁止自动抽接镜帧、推进下段或计入合格交付。
+
 ## 交付与复核
 
 默认交[十五栏执行稿](../seedance-prompt-compiler/references/template-v9.7.txt)。用户要直接发给 Seedance、送模稿或按官网优化时，先完成十五栏，再按[送模指南](../seedance-prompt-compiler/references/model-prompt.md)另写。只合并重复，保留行动、听者反馈、切点、原话及声音。只要送模稿就只展示该稿，需要对照则分开并标明提交稿。登记前可按 Clip 选 `"delivery": "model_prompt"`，有 `performance_cues` 时核对 `review`。

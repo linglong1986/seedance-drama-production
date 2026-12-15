@@ -43,13 +43,16 @@ def guide_text(*, omitted_groups=()):
         if excerpt != guide:
             guide = excerpt
             writer = [35, 36, 60, 114, 117, 196, 206, 208, 226]
+    writer = sorted(set(writer + [45, 52, 62, 68, 114, 117, 159, 164, 179, 196, 202, 226, 342]))
     if "speech" in omitted_groups:
         writer = [n for n in writer if n not in (60, 150)]  # Voice continuity and voice profile.
     if "media" in omitted_groups:
-        writer.remove(36)  # Upload binding example.
+        writer = [n for n in writer if n not in (36, 45, 52, 62)]  # No upload in this clip.
     sources = (
         (GUIDE.parents[2] / "seedance-acting/references/acting-skill.source.md", (16, 73, 74, 75, 76, 77)),
         (GUIDE.with_name("seedance-prompt-writer.source.md"), writer),
+        (GUIDE.parents[2] / "seedance-location-designer/references/higgsfield-locations.source.md",
+         (31, 32, 33, 64) if "media" in omitted_groups else (31, 32, 33, 34, 61, 64, 70, 71, 72)),
         (GUIDE.with_name("template-v1.2.txt"), (5,)),
         (GUIDE.with_name("template-v1.2-en-notes.md"), (7, 8, 9)),
     )

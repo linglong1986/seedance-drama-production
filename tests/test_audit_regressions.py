@@ -202,7 +202,7 @@ class ActingContractTests(unittest.TestCase):
             if name == "g7_input_manual.txt":
                 target.write_bytes(original.replace("挽上".encode(), "推开".encode()))
             else:
-                target.rename(run / "backup")
+                target.rename(run / ("backup-" + name))
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "frozen"):
                 runtime.export_episode_review_package(args, None, None, None, None)
             target.write_bytes(original)
@@ -224,7 +224,7 @@ class RevisionTests(unittest.TestCase):
         candidates.mkdir()
         self.path = candidates / "E01-01.txt"
         self.source = (self.root / "final.txt").read_text(encoding="utf-8")
-        self.path.write_text(self.source, encoding="utf-8")
+        self.path.write_bytes((self.root / "final.txt").read_bytes())
         self.args = SimpleNamespace(package=fixture.package, response=fixture.report, candidates=candidates,
                                     dispositions=self.root / "decisions.json", revision="R2", scope=None,
                                     impact_clip=[], evidence=[], output_dir=self.root / "R2")

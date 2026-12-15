@@ -367,7 +367,9 @@ def creation_prompt(data, sources, rules, *, audit=None, plan=None):
                     "同机位同取景回切复用构图，反打保留前景肩侧与视线。仅用已批准的画面比例，不补造坐标。"
                     "用动作写清背景人物何时因何事移动、走到哪里，物件何时换手或消耗，结果留在哪里。"
                     "首帧直接写可见结果，已完成的动作不重演。画外状态继续，切回时按当前状态写。"
-                    "同场用同版静态视觉参考独立生成，不依赖上段视频或续拍。")
+                    "同场拆段串行。接镜取已绑定的上一段实片灰圆静帧，blocking_light 只延续站位、手位、物件和光向，身份用人物图。"
+                    "按实景地标、遮挡、人物距离和落脚侧描述空间，实景光源与白平衡不变，转身只改变受光面。"
+                    "近景仅写看得到的接触点。正文自足，不让模型复现遮罩。缺接镜图只预排，不能假定绑定或补造图号。")
     if data.get("dialogue"):
         performance += ("画内发声动作先写姓名紧跟开口动作，再交代看谁。同框听者的无声反应另写，画外声、心声和旁白不借用画内人口型。"
                         "对照说话时的物件状态，区分事实、误解和谎言。")
@@ -934,6 +936,11 @@ def run_direct(args):
         if guide is not None:
             summary["model_delivery"] = model_prompt.save_delivery(
                 directory, data, final_path, json.loads(response).get("model_prompt"), guide)
+        from seam_gate import manifest_gate
+        summary["canvas_gate"] = manifest_gate(manifest, data)
+        delivery = summary.get("model_delivery", {})
+        if summary["canvas_gate"]["state"] in ("WAIT", "READY_TO_BIND") and "path" in delivery:
+            delivery["draft_path"] = delivery.pop("path")
         evidence_catalog = build_evidence_catalog(
             sources, review_contracts, rules, final_path, check_path, external_evidence
         )

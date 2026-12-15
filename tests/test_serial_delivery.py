@@ -1,0 +1,175 @@
+"""Local integration tests. No remote service and no production assets."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from contextlib import redirect_stdout
+import io
+import json
+import shutil
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"tools"))
+import episode_delivery as ep
+import seam_frame as frame
+import seam_gate as gate
+import asset_library
+import asset_delivery
+
+
+def put(path,obj):
+    path.write_text(json.dumps(obj,ensure_ascii=False),encoding="utf8")
+
+
+class CaptionTests(unittest.TestCase):
+    def test_actual_ms(self):
+        self.assertEqual(ep.timestamp(3600017),"01:00:00,017")
+        for t in (None,[230,140],[0,1001]):
+            with self.assertRaises(ValueError):
+                ep.captions([{"id":"d","text":"问。"}],{"d":t},1000)
+
+    def test_frame_role(self):
+        row=dict(id="id",kind="scene",reference_role="blocking_light",asset_type="still",owner="店",
+                 reference="@image1",approved_attributes=["blocking_light"])
+        self.assertIn("heads_masked",asset_library.checklist(row))
+        self.assertIn("光向",asset_delivery.binding_line(row))
+        row["approved_attributes"].append("frame")
+        with self.assertRaises(ValueError):
+            asset_library.checklist(row)
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"requires ffmpeg")
+class LocalChain(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import cv2, PIL
+        except ImportError:
+            raise unittest.SkipTest("media tests need OpenCV and Pillow")
+        tmp=TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.base=Path(tmp.name)
+        video=cls.base/"clean.mp4"
+        frame.run("ffmpeg","-v","error","-f","lavfi","-i","color=c=blue:s=96x128:r=10:d=1",
+                  "-f","lavfi","-i","sine=frequency=500:duration=1","-c:v","mpeg4","-c:a","aac",str(video))
+        srt=cls.base/"sample.srt"
+        ep.write_srt(srt,[(100,700,"测试字幕")])
+        frame.run("ffmpeg","-v","error","-i",str(video),"-i",str(srt),"-map","0","-map","1",
+                  "-c","copy","-c:s","mov_text",str(cls.base/"with_track.mp4"))
+
+    def setUp(self):
+        temp=TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.p=Path(temp.name)
+        self.v=self.p/"A.mp4"
+        self.scene=self.p/"scene.json"
+        self.plan=self.p/"plan.json"
+        self.out=self.p/"qc"
+        self.pic=self.p/"AB.png"
+        self.review=self.p/"review.json"
+        self.ledger=self.scene.with_suffix(".handoffs.json")
+        put(self.scene,dict(clips=[dict(clip_id=i) for i in "ABC"]))
+        put(self.p/"A.json",dict(clip_id="A",duration_s=1,dialogue=[
+            dict(id="D",speaker="甲",time=[.1,.7],text="试音。")]))
+        put(self.plan,dict(groups=[dict(id="E",clips=[dict(manifest="A.json",video="A.mp4")])]))
+        self.circles=[dict(label="甲",circle=[45,30,15]),dict(label="画边",circle=[99,70,12])]
+
+    def setup_scan(self, flag, video="clean.mp4"):
+        shutil.copyfile(self.base/video,self.v)
+        with redirect_stdout(io.StringIO()):
+            code=ep.scan(self.plan,self.out)
+        self.assertEqual(code,int(video!="clean.mp4"))
+        self.rev=ep.read(self.out/"review.template.json")
+        self.rev["E"]["A"].update(burned=flag,actual_ms={"D":[100,750]},notes=["0.20s"])
+        put(self.review,self.rev)
+        self.log=dict(scene_sha256=frame.digest(self.scene),clips={"A":dict(video="A.mp4",sha256=frame.digest(self.v),
+            accepted=True,group="E",scan="qc/scan.json",review="review.json")},links={})
+        put(self.ledger,self.log)
+
+    def mask(self):
+        return frame.make(self.v,self.pic,"A","B",8,2,self.circles,scene=self.scene)
+
+    def sheet(self):
+        return frame.sheet(self.v,self.p/"candidate.png",1,3,scene=self.scene,previous="A",target="B")
+
+    def check_stop(self,reason):
+        with patch.object(frame,"frames_at",side_effect=AssertionError("must stop before extraction")):
+            for fn in (self.sheet,self.mask,lambda:gate.check(self.scene,"B")):
+                with self.assertRaisesRegex(ValueError,reason):
+                    fn()
+        self.assertFalse((self.p/"candidate.png").exists())
+        self.assertFalse(self.pic.exists())
+        with redirect_stdout(io.StringIO()), self.assertRaises(ValueError):
+            ep.report(self.plan,self.out,self.review)
+        self.assertFalse((self.out/"交付").exists())
+
+    def test_embedded_stream_is_rejected_even_if_samples_look_clean(self):
+        self.setup_scan("NOT_SEEN","with_track.mp4")
+        self.check_stop("FAIL_SUBTITLES")
+
+    def test_burned_and_manual_lock(self):
+        self.setup_scan("FOUND")
+        self.check_stop("FAIL_SUBTITLES")
+        self.rev["E"]["A"]["burned"]="NOT_SEEN"
+        put(self.review,self.rev)
+        self.check_stop("LOCKED_FOR_HUMAN_REVIEW")
+
+    def test_suspected(self):
+        self.setup_scan("SUSPECTED")
+        self.check_stop("HOLD_SUBTITLES")
+
+    def test_pending(self):
+        self.setup_scan("NOT_REVIEWED")
+        self.check_stop("WAIT_VISUAL_REVIEW")
+
+    def test_missing_previous_or_acceptance(self):
+        self.assertEqual(gate.check(self.scene,"A")["state"],"FIRST")
+        self.assertEqual(gate.check(self.scene,"B")["state"],"WAIT")
+        self.setup_scan("NOT_SEEN")
+        self.log["clips"]["A"]["accepted"]=False
+        put(self.ledger,self.log)
+        with self.assertRaisesRegex(ValueError,"continuity_review_required"):
+            self.mask()
+
+    def test_verified_reference_cannot_bypass_late_finding(self):
+        self.setup_scan("NOT_SEEN")
+        self.sheet()
+        rec=self.mask()
+        self.log["links"]["B"]=dict(sha256=rec["sha256"],reviewed=True,frame="AB.json")
+        put(self.ledger,self.log)
+        self.assertEqual(gate.check(self.scene,"B")["state"],"READY_TO_BIND")
+        data=dict(clip_id="B",assets=[dict(sha256=rec["sha256"],asset_type="still",kind="scene",
+            approval_status="APPROVED",mapping_status="CONFIRMED",reference_role=frame.ROLE,reference="@image2")])
+        self.assertEqual(gate.check(self.scene,"B",data)["state"],"FRAME_BOUND")
+        data["assets"][0]["sha256"]="wrong"
+        with self.assertRaisesRegex(ValueError,"wrong_frame_binding"):
+            gate.check(self.scene,"B",data)
+        self.log["clips"]["B"]=dict(used_frame_sha256="wrong",video="B.mp4")
+        put(self.ledger,self.log)
+        with self.assertRaisesRegex(ValueError,"stale_chain"):
+            gate.check(self.scene,"C")
+        self.rev["E"]["A"]["burned"]="FOUND"
+        put(self.review,self.rev)
+        with patch.object(gate,"verify",side_effect=AssertionError("do not reuse frame")):
+            with self.assertRaisesRegex(ValueError,"FAIL_SUBTITLES"):
+                gate.check(self.scene,"B")
+
+    def test_file_changed(self):
+        self.setup_scan("NOT_SEEN")
+        self.v.write_bytes(b"broken")
+        with self.assertRaisesRegex(ValueError,"stale_scan"):
+            self.mask()
+
+    def test_archive_and_timing(self):
+        self.setup_scan("NOT_SEEN")
+        with redirect_stdout(io.StringIO()):
+            ep.report(self.plan,self.out,self.review)
+        folder=self.out/"交付"/"E"
+        self.assertIn("00:00:00,750",(folder/"整章字幕.srt").read_text(encoding="utf-8-sig"))
+        self.assertTrue((folder/"原片.zip").is_file())
+
+    def test_bad_download(self):
+        self.v.write_bytes(b"invalid file")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(ep.scan(self.plan,self.out),1)
+        self.assertEqual(ep.read(self.out/"scan.json")["groups"][0]["clips"][0]["status"],"BLOCKED")

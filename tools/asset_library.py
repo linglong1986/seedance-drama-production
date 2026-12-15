@@ -43,7 +43,7 @@ ROLES = {
     "animal_grid": {"appearance"},
     "animal_view": {"appearance"}, "prop": {"visible_side", "appearance"},
     "vehicle": {"appearance"}, "information": {"visible_side"},
-    "still": {"frame"}, "audio": {"voice"}, "mixed_audio": {"voice"}, "video": {"motion"}
+    "still": {"frame", "blocking_light"}, "audio": {"voice"}, "mixed_audio": {"voice"}, "video": {"motion"}
 }
 
 
@@ -155,6 +155,9 @@ def continuity(events):
 
 def checklist(row):
     checks = CHECKS.get(row["asset_type"], ["identity", "structure", "state"])
+    if row["asset_type"] == "still" and "blocking_light" in row.get("approved_attributes", []):
+        require(row["approved_attributes"] == ["blocking_light"], "seam_role_must_be_exclusive")
+        checks = ["source_frame", "heads_masked", "position", "hands_props", "light", "no_burned_captions"]
     if row["asset_type"] == GRID and row.get("template_id") == "B":
         checks = checks + ["front_enlarged", "front_below_clavicles", "no_face_or_neck",
                            "neckline_to_shoes", "side_margins", "foot_baseline"]

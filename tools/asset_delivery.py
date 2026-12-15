@@ -127,6 +127,7 @@ def validate_support(entry, support, kind):
 
 ROLE = {"identity": "面部身份", "appearance": "外观", "costume": "仅服装", "space": "场景空间",
         "light": "光线", "space_light": "空间与光线", "visible_side": "可见面", "frame": "指定瞬间",
+        "blocking_light": "仅取人物站位、手位、持物与光向，人物头脸由定妆图确定，画面呈现完整人物",
         "voice": "仅音色", "motion": "仅动作"}
 KIND = {"character": "人物", "scene": "场景", "prop": "道具", "audio": "音色", "video": "视频"}
 

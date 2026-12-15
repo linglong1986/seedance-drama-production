@@ -83,8 +83,13 @@ def run_batch(registry, paths, *, codex="codex", timeout=900):
                     row["prompt"] = str(prompt)
             else:
                 row["state"] = "MODEL_PROMPT_BLOCKED"
+        from seam_gate import manifest_gate
+        row["canvas_gate"] = manifest_gate(Path(task["manifest"]), data)
+        if row["canvas_gate"]["state"] not in ("FIRST", "FRAME_BOUND") and "prompt" in row:
+            row["draft_prompt"] = row.pop("prompt")
         results.append(row)
-    return dict(clips=results, pending=[r["clip_id"] for r in results if "prompt" not in r],
+    return dict(clips=results, pending=[r["clip_id"] for r in results if "prompt" not in r and "draft_prompt" not in r],
+                canvas_pending=[r["clip_id"] for r in results if "prompt" not in r],
                 production_release=False)
 
 
@@ -100,7 +105,7 @@ def main():
     except (OSError, KeyError, ValueError, TypeError, sqlite3.Error) as exc:
         parser.error(str(exc))
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return int(bool(result["pending"]))
+    return int(bool(result["pending"] or result["canvas_pending"]))
 
 
 if __name__ == "__main__":
