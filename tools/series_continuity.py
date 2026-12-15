@@ -132,7 +132,9 @@ def check_handoff(db, registry, episode):
     last = next(b for b in bundles if b["clip_id"] == report["order"][-1])
     if (last["clip_id"], last["revision"]) != (link["clip_id"], link["revision"]):
         raise ValueError("previous_episode_revision_or_order_mismatch")
-    if last["manifest"]["continuity"]["out"] != data["continuity"]["in"]:
+    from clip_continuity import require_joins, state_joins
+    joins = state_joins([last["manifest"], data])
+    if link.get("gap_refs") or last["manifest"]["continuity"]["out"] != data["continuity"]["in"]:
         from g7_validation import _validate_evidence_refs
         from direct_runtime import read_bound
         from voice_continuity import source_catalog
@@ -141,3 +143,5 @@ def check_handoff(db, registry, episode):
             raise ValueError("episode_state_jump_without_evidence")
         sources = [read_bound(path.parent, s) for s in data["source_files"]]
         _validate_evidence_refs(refs, source_catalog(sources), "episode_gap")
+    if not link.get("gap_refs"):
+        require_joins(joins)

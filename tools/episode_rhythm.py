@@ -99,6 +99,11 @@ def episode_report(bundles, *, excluded=False):
     if plan["edit"] != "whole_clips":
         return dict(report, reason="edited_timeline_requires_review")
 
+    ordered = [by_id[key]["manifest"] for key in plan["order"]]
+    if any(row.get("continuity", {}).get("states") for row in ordered):
+        from clip_continuity import state_joins
+        report["state_joins"] = state_joins(ordered)
+
     spans, speech, edges = [], [], {}
     unresolved = None
     offset = Decimal(0)

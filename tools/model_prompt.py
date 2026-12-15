@@ -194,6 +194,9 @@ def inspect_pair(data, original, model):
             errors.append("missing_visual_row:" + ",".join(sorted(missing)))
         return shots, speech, visuals
 
+    from clip_continuity import inspect_anchors, inspect_cues
+    errors.extend(inspect_cues(data, original, model))
+    errors.extend(inspect_anchors(data, original, model))
     timeline = parts["动作与对白时间轴"]
     src_shots, src_speech, _ = track(timeline, True)
     dst_shots, dst_speech, visuals = track(model, False)

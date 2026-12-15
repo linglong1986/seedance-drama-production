@@ -20,6 +20,7 @@ from direct_dialogue import (CANONICAL, HEADINGS, NATURAL, QUOTE, SHOT, TIME_WIN
 from voice_continuity import check_mixed_lines, mixed_voice_maps
 from clip_framing import conflicting_plan, edge_sizes, framing_review
 from creation_rules import rule_mode, select_rules
+import clip_continuity
 from direct_performance import delivery_review, design_notice, performance_diagnostics, trigger_review
 from episode_rhythm import episode_id_for_clip, read_plan
 
@@ -257,6 +258,13 @@ def check(manifest, *, frozen_review=False):
         if (any(item.get("kind") == "voice_profiles" for item in data["source_files"])
                 or any("voice_bindings" in item for item in data["assets"])):
             voice_sources = [read_bound(base, item) for item in data["source_files"]]
+        from scene_plan import verify_projection
+        verify_projection(manifest, data, plan)
+        if {"states", "cues", "anchors"} & data["continuity"].keys():
+            sources = voice_sources or [read_bound(base, item) for item in data["source_files"]]
+            clip_continuity.validate(data, sources)
+            for issue in clip_continuity.inspect_cues(data, text) + clip_continuity.inspect_anchors(data, text):
+                errors.append({"code": issue.split(":")[0], "detail": issue})
         sound = sections.get("声音", "")
         # Old inline-only ledgers have no separate profile lines. Preserve their existing checks.
         separate = (data["version"] == VERSION or any(s.get("kind") == "voice_profiles" for s in voice_sources)

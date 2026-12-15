@@ -15,6 +15,7 @@ from clip_framing import conflicting_plan
 from creation_rules import select_rules
 from episode_rhythm import episode_report, read_plan
 from series_continuity import check_handoff, check_series_voices
+import clip_continuity
 from g7_validation import EVIDENCE_ID, RECEIPT_VERSION, RESPONSE_COVERAGE_VERSION, validate_g7_response
 
 
@@ -361,6 +362,25 @@ def creation_prompt(data, sources, rules, *, audit=None):
                   "「姓名音色参考：素材标记；仅取起点–终点秒」，逐人保留音频源区间，使用同一真实标记。")
     if data.get("voice_exceptions"):
         performance += "本段存在获批的换声例外，只用本段绑定的 voice_ref，基准版本和批准依据留在清单。"
+    performance += ("同场按一张俯视图排戏，人物和群演按地标定位，主光、布景和道具归属沿用。"
+                    "换机位只改变视角，重新推导画面左右、景深层次、遮挡和眼线，保留本视角可见的共同地标。"
+                    "画外延续，切回仍在原处，除非剧情有走位或状态变化。首帧接住上段结果，动作向下一拍推进，"
+                    "不重演已完成动作。已清空处只写现在的表面。用同版静态参考独立生成，不依赖上段视频或续拍。")
+    if data.get("dialogue"):
+        performance += ("画内发声动作先写姓名紧跟开口动作，再交代看谁。同框听者的无声反应另写，画外声、心声和旁白不借用画内人口型。"
+                        "对照说话时的物件状态，区分事实、误解和谎言。")
+    if data.get("continuity", {}).get("anchors"):
+        # Keep the negative examples and other clips' states out of the writer packet.
+        contract["continuity"] = {k: v for k, v in data["continuity"].items()
+                                  if k not in {"cues", "anchors", "in", "out", "retired_assets", "marks", "views"}}
+        contract["continuity"]["本段接戏"] = clip_continuity.writer_brief(data)
+        performance += ("先按本段接戏排动作，把各镜起幅的可见方位写进对应镜。逐字保留同场固定短语、首帧和落幅，十五栏分别放在对应栏目、"
+                        "【首帧与站位】和【正向锁定】，送模稿放在对应首末镜。逐句接戏短语逐字写入本镜动作行，"
+                        "十五栏动作窗覆盖指定时刻。镜外状态留在设计里，不提前揭示。字段、行号和检查记录不进正文。")
+    elif data.get("continuity", {}).get("cues"):
+        performance += ("continuity.states 记录物理状态。cues 逐条把 cue 短语原样写入两稿对应镜号的动作行，"
+                        "十五栏动作时窗覆盖该句起声或 at_s（缺省为本镜开头）。mouth 为可见发声人，null 表示无可见口型。"
+                        "不要在该镜画面中复述 avoid 里的旧状态。字段名和检查记录留在稿外。")
     extra = contract.get("delivery") == "model_prompt"
     output = ("一次返回 execution_prompt、postproduction_notes 和 model_prompt。送模稿按末尾指南另写。"
               if extra else "一次返回 execution_prompt 和 postproduction_notes。")
@@ -573,6 +593,9 @@ def _write_episode(episode_id, bundles, task_rows, episode_directory):
     rhythm = episode_report(bundles, excluded=any(row["state"] == "FAILED" for row in task_rows))
     if rhythm.get("voice_conflicts"):
         raise ValueError("inconsistent_episode_voice:" + json.dumps(rhythm["voice_conflicts"], ensure_ascii=False))
+    if "state_joins" in rhythm:
+        clip_continuity.require_joins(rhythm["state_joins"])
+        manual_sections.append("逐项对读 state_joins 与各段 cues。核实跳变依据、开口人、听者、道具余量和背景地标。MATCH 只指登记值相同。")
     if rhythm["status"] == "LOCATED":
         # Align the reading order of the manual and index with the verified plan.
         by_id = {item["clip_id"]: item for item in bundles}
@@ -815,6 +838,12 @@ def run_direct(args):
         if conflict := conflicting_plan(plan, data["clip_id"]):
             raise ValueError(conflict)
         sources = [read_bound(manifest.parent, item) for item in data["source_files"]]
+        from scene_plan import verify_projection
+        verify_projection(manifest, data, plan)
+        if {"states", "cues", "anchors"} & data["continuity"].keys():
+            clip_continuity.validate(data, sources)
+            with closing(direct.connect(args.registry)) as db:
+                clip_continuity.check_registered(db, data, plan)
         from asset_delivery import verify, voice_review
         verify(data, manifest.parent)
         if any("entity_id" in a for a in data["assets"]):
