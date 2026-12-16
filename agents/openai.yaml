@@ -1,4 +1,4 @@
 interface:
   display_name: "Seedance 短剧制作 · DIRECT"
   short_description: "提示词逐集逐段写，视频多组并行、组内串行，按实片接戏"
-  default_prompt: "使用 $seedance-drama-production，按本次指定范围推进。图片直接用 GPT 生成，无需选择平台。人物四宫格只用已确认的大头照母图，母图不进入正片参考。"
+  default_prompt: "使用 $seedance-drama-production，按本次指定范围推进。编译前先核第一阶段全局规划。缺少必需参考图时回到设计与生成，按授权用 GPT 生图，核图批准并绑定后续写。人物四宫格只用已确认的大头照母图，母图不进入正片参考。"

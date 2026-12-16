@@ -14,6 +14,7 @@ from episode_rhythm import episode_id_for_clip, read_plan
 from scene_plan import require, verify_projection
 from seam_gate import manifest_gate, scene_frontier
 from take_binding import CANVAS_STATES
+import series_plan
 
 
 def run_batch(registry, paths, *, codex="codex", timeout=900):
@@ -31,7 +32,7 @@ def run_batch(registry, paths, *, codex="codex", timeout=900):
         require(plans.setdefault(episode, plan)["sha256"] == plan["sha256"], "inconsistent_episode_beats")
         require(clip not in episodes.setdefault(episode, {}), "duplicate_batch_clip:" + clip)
         require(data.get("delivery") == "model_prompt", "batch_requires_model_prompt:" + clip)
-        projection = verify_projection(path, data, plan)
+        projection = verify_projection(path, data, plan, scheduling=True)
         require(projection, "batch_requires_scene_plan:" + clip)
         group_id = "scene:" + next(iter(projection))
         proof = next(p for p in data["protected_files"] if p["kind"] == "scene_plan")
@@ -85,7 +86,7 @@ def run_batch(registry, paths, *, codex="codex", timeout=900):
         results.extend(rows)
         frontier = scene_frontier(scene_files[key], rows, registry)
         scenes.append(dict(group_id=key, clips=[r["clip_id"] for r in rows], **frontier))
-    deferred = [r for r in results if r["state"] in ("AWAITING_PREVIOUS_EPISODE", "AWAITING_GROUP_CLIP")]
+    deferred = [r for r in results if r["state"] in {"AWAITING_PREVIOUS_EPISODE", "AWAITING_GROUP_CLIP", *series_plan.WAITING}]
     return dict(clips=results, scene_groups=scenes, deferred=deferred, episode_export_errors=export_errors,
                 canvas_ready=[g["next_clip"] for g in scenes if g["state"] == "READY"],
                 pending=[r["clip_id"] for r in results if "prompt" not in r and "draft_prompt" not in r],
@@ -162,13 +163,17 @@ def compile_clip(registry, data, plan, codex, timeout):
         task = dict(direct.get_task(db, clip, rev))
     require(direct.digest(Path(task["manifest"])) == task["source_hash"], "registered_input_changed")
     row = dict(clip_id=clip, revision=rev, state=task["state"])
-    if task["state"] == "QUEUED":
+    if task["state"] == "QUEUED" or task["state"] in series_plan.WAITING:
         outcome = runtime.run_direct(SimpleNamespace(registry=registry, clip=clip, revision=rev,
                                                     parallel=1, timeout=timeout, codex=codex))
+        if outcome.get("state") in series_plan.WAITING:
+            return {k: v for k, v in outcome.items() if k not in ("model_tasks", "creation_rules")}
         row.update({k: outcome[k] for k in ("state", "reason", "error") if k in outcome})
         if "path" in outcome.get("g7_review_package", {}):
             row["episode_package"] = outcome["g7_review_package"]["path"]
     if row["state"] in {"G7_PENDING", "AWAITING_EPISODE_CLIPS", "AWAITING_EXTERNAL_G7"}:
+        if gap := series_plan.preflight(data, Path(task["manifest"]).parent):
+            return gap
         directory = runtime.run_directory(registry, clip, rev, frozen_task=task)
         final = direct.resolve(Path(task["manifest"]).parent, data["final"])
         runtime.verified_packet(directory, final, direct.digest(final))

@@ -5,7 +5,8 @@ import os
 from pathlib import Path
 
 import direct_pipeline as direct
-from asset_delivery import verify, write_new
+from asset_delivery import write_new
+import series_plan
 from asset_library import fingerprint
 from clip_continuity import validate, writer_brief
 from clip_framing import scene_sizes
@@ -103,6 +104,13 @@ def plan_scene(path, manifests, *, write=False):
         require(clip not in by_clip, "duplicate_scene_manifest:" + clip)
         by_clip[clip] = (manifest, data)
     require(by_clip.keys() == cards.keys(), "scene_manifest_coverage")
+    deferred = []
+    for clip in cards:
+        manifest, data = by_clip[clip]
+        if gap := series_plan.preflight(data, manifest.parent, scene=scene):
+            deferred.append(gap)
+    if deferred:
+        return dict(deferred=deferred, manifests=[], briefs={}, production_release=False)
     digest = direct.digest(path)
     outputs, briefs, bundles = {}, {}, []
     shared = None
@@ -121,7 +129,6 @@ def plan_scene(path, manifests, *, write=False):
             require(k not in existing or existing[k] == value, f"scene_conflicts_with_lock:{clip}:{k}")
         existing.update(card)
         direct.validate_manifest(data)
-        verify(data, manifest.parent)
         sources = [read_bound(manifest.parent, s) for s in data["source_files"]]
         signature = shared_signature(scene, data)
         if shared is None:
@@ -148,7 +155,7 @@ def plan_scene(path, manifests, *, write=False):
     return dict(briefs=briefs, manifests=[str(p) for p in outputs] if write else [], production_release=False)
 
 
-def verify_projection(path, data, plan):
+def verify_projection(path, data, plan, *, scheduling=False):
     """Reject edits to a derived state or cue before creating a new prompt."""
     proofs = [p for p in data.get("protected_files", []) if p.get("kind") == "scene_plan"]
     if not proofs:
@@ -162,7 +169,10 @@ def verify_projection(path, data, plan):
     pos = plan["order"].index(clip) - list(cards).index(clip)
     require(pos >= 0 and plan["order"][pos:pos + len(cards)] == list(cards), "scene_order_mismatch")
     scene_sizes(plan, data)
-    require(shared_signature(scene, data) == proofs[0].get("shared_sha256"), "scene_asset_changed:" + clip)
+    # Keep the group in playback order while waiting. Registration and claim both
+    # block a missing shared ID. Actual writing always verifies the full signature.
+    if not (scheduling and series_plan.shared_gap(data, scene)):
+        require(shared_signature(scene, data) == proofs[0].get("shared_sha256"), "scene_asset_changed:" + clip)
     require(all(data["continuity"].get(k) == v for k, v in cards[clip].items()),
             "scene_projection_changed:" + clip)
     return {key: (proofs[0]["sha256"], proofs[0]["shared_sha256"]) for key in cards}
@@ -175,7 +185,9 @@ def main():
     parser.add_argument("--write", action="store_true", help="create new sibling *.planned.json files")
     args = parser.parse_args()
     try:
-        print(json.dumps(plan_scene(args.scene, args.manifests, write=args.write), ensure_ascii=False, indent=2))
+        report = plan_scene(args.scene, args.manifests, write=args.write)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        return int(bool(report.get("deferred")))
     except (KeyError, OSError, TypeError, ValueError, AttributeError) as exc:
         parser.error(str(exc))
 

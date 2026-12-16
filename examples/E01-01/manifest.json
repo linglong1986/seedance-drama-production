@@ -35,6 +35,15 @@
       ]
     }
   ],
+  "series_plan": {
+    "version": "V1",
+    "scope": "书店柜台独立场景",
+    "story": "信封停在中线之前，陈雨还没有接。",
+    "cast": "林夏无词，陈雨低声挽留，沿用锁稿固定音色。",
+    "style": "横幅，西窗晚光，暖色纸面与偏冷书架。",
+    "reference_basis": "SOURCE-01 第 3 行明确纯文字生成。",
+    "required_images": []
+  },
   "assets": [],
   "subtitle_policy": "NONE",
   "continuity": {

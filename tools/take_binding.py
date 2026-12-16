@@ -9,6 +9,9 @@ CANVAS_STATES = frozenset({"FIRST", "FRAME_BOUND"})
 
 def binding(manifest, data, prompt):
     from asset_library import fingerprint
+    from series_plan import planning_gap
+    if gap := planning_gap(data):
+        raise ValueError(gap["reason"])
     return dict(clip_id=data["clip_id"], revision=data.get("revision", "legacy"),
                 manifest_sha256=digest(manifest), model_prompt_sha256=digest(prompt),
                 assets_sha256=fingerprint(data["assets"]))

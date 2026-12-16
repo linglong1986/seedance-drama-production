@@ -55,6 +55,15 @@
       ]
     }
   ],
+  "series_plan": {
+    "version": "V1",
+    "scope": "门口独立场景",
+    "story": "林夏已经决定离开，周远从挡路到让开。",
+    "cast": "林夏清亮女声，周远温润男声，按锁稿原文发声。",
+    "style": "写实生活短剧，左窗侧光，横幅固定双人全景。",
+    "reference_basis": "SOURCE-01 末段明确无参考素材。",
+    "required_images": []
+  },
   "assets": [],
   "subtitle_policy": "NONE",
   "continuity": {

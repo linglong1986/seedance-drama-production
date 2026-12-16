@@ -22,6 +22,7 @@ from voice_continuity import check_mixed_lines, mixed_voice_maps
 from clip_framing import conflicting_plan, edge_sizes, framing_review, size_errors
 from creation_rules import rule_mode, select_rules
 import clip_continuity
+import series_plan
 from direct_performance import delivery_review, design_notice, performance_diagnostics, trigger_review
 from episode_rhythm import episode_id_for_clip, read_plan, require_clip_id
 
@@ -243,6 +244,10 @@ def check(manifest, *, frozen_review=False):
         data = load(manifest)
         base = manifest.parent
         validate_manifest(data)
+        if not frozen_review or "series_plan" in data:
+            if gap := series_plan.planning_gap(data):
+                result["preflight"] = gap
+                errors.append({"code": gap["reason"]})
         from direct_runtime import read_bound, rule_plan, rule_bindings, ruleset_digest
         rules = rule_plan(data)
         result["ruleset_sha256"] = ruleset_digest(rule_bindings(rules))
@@ -621,7 +626,7 @@ def dispatch(args):
         db.execute("BEGIN IMMEDIATE")
         if args.action == "register":
             from series_continuity import check_series_voices, register_handoff
-            notices, episodes, selected = [], set(), {}
+            notices, episodes, selected, deferred = [], set(), {}, []
             for path in args.manifests:
                 data = load(path)
                 rev = data.get("revision", "legacy")
@@ -635,8 +640,8 @@ def dispatch(args):
                               (clip, rev)).fetchone():
                     raise ValueError("revision_in_progress:" + clip)
                 rule_mode(data)
-                from asset_delivery import verify
-                verify(data, path.parent)
+                if gap := series_plan.preflight(data, path.parent):
+                    deferred.append(gap)
                 plan = read_plan(path, data)
                 if conflict := conflicting_plan(plan, data["clip_id"]):
                     notices.append({"code": "same_planned_shot_size", "clip_id": data["clip_id"], "detail": conflict})
@@ -675,6 +680,8 @@ def dispatch(args):
                                (episode_id, json.dumps(tasks)))
             result = {"registered": len(args.manifests),
                       "episode_registration_complete": completed_episodes}
+            if deferred:
+                result["deferred"] = deferred
             if conflicts:
                 result["voice_conflicts"] = conflicts
             if notices:
@@ -683,7 +690,7 @@ def dispatch(args):
             if not args.context.strip() or args.parallel < 1:
                 raise ValueError("invalid_context_or_parallel_limit")
             running = db.execute("SELECT COUNT(*) FROM direct_tasks WHERE state='RUNNING'").fetchone()[0]
-            task = None
+            task = deferred = None
             if running < args.parallel:
                 candidates = db.execute("""SELECT * FROM direct_current_tasks AS q WHERE state='QUEUED'
                     AND (q.group_id NOT LIKE 'scene:%' OR NOT EXISTS (
@@ -691,15 +698,24 @@ def dispatch(args):
                     AND group_id NOT IN
                     (SELECT group_id FROM direct_systemic GROUP BY group_id,code HAVING COUNT(DISTINCT clip)>=2)
                     ORDER BY registration_order""").fetchall()
-                task = next((row for row in candidates if not getattr(args, "clip", None) or
-                             (row["clip"] == args.clip and row["revision"] == revision)), None)
+                for row in candidates:
+                    if getattr(args, "clip", None) and (row["clip"], row["revision"]) != (args.clip, revision):
+                        continue
+                    path = Path(row["manifest"])
+                    if digest(path) != row["source_hash"]:
+                        raise ValueError("registered_input_changed")
+                    if gap := series_plan.preflight(load(path), path.parent):
+                        deferred = deferred or gap
+                        continue
+                    task = row
+                    break
             if task:
-                if digest(Path(task["manifest"])) != task["source_hash"]:
-                    raise ValueError("registered_input_changed")
                 db.execute("UPDATE direct_tasks SET state='RUNNING',context=? WHERE clip=? AND revision=?",
                            (args.context, task["clip"], task["revision"]))
                 result = {"clip_id": task["clip"], "revision": task["revision"], "manifest": task["manifest"],
                           "reservation": args.context, "context_isolation": "UNVERIFIED_UNTIL_FRESH_PROCESS_RECEIPT"}
+            elif deferred:
+                result = dict(deferred, dispatched=False)
             else:
                 result = {"dispatched": False, "reason": "capacity, queue or affected-group pause"}
         elif args.action == "record":
@@ -736,6 +752,8 @@ def dispatch(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
+    preflight = actions.add_parser("preflight", help="check series planning and visual references before writing")
+    preflight.add_argument("manifest", type=Path)
     validate = actions.add_parser("check")
     validate.add_argument("manifest", type=Path)
     validate.add_argument("output", type=Path)
@@ -782,6 +800,15 @@ def main():
             value = export_episode_review_package(args, None, None, None, None)
             if value is None:
                 raise ValueError("episode_not_ready: " + args.episode)
+        elif args.action == "preflight":
+            data = load(args.manifest)
+            validate_manifest(data)
+            value = series_plan.preflight(data, args.manifest.parent)
+            if not value:
+                from direct_runtime import read_bound
+                for source in data["source_files"]:
+                    read_bound(args.manifest.parent, source)
+                value = dict(state="PLAN_AND_REFERENCES_READY", clip_id=data["clip_id"], production_release=False)
         elif args.action == "check":
             value = check(args.manifest)
             write(args.output, value)
@@ -793,7 +820,7 @@ def main():
         else:
             value = dispatch(args)
         print(json.dumps(value, ensure_ascii=False))
-        return 1 if value.get("state") in ("FAILED", "BLOCKED", "EPISODE_EXPORT_FAILED") else 0
+        return int(value.get("state") in {"FAILED", "BLOCKED", "EPISODE_EXPORT_FAILED", *series_plan.WAITING})
     except (OSError, ValueError, KeyError, TypeError, IndexError, sqlite3.Error) as error:
         print(json.dumps({"error": str(error), "production_release": False}, ensure_ascii=False))
         return 1

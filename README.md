@@ -10,6 +10,12 @@
 
 如从 1.0 升级，保留原冻结任务及对应安装，参考[迁移和绑定](references/asset-guide.md)为新任务复核模板版本、当前母图和上传职责。回片验收和完整测试需执行 `python -m pip install -r requirements-media.txt`，并确保 PATH 中有 FFmpeg 和 ffprobe。仅使用基础工具可安装 `requirements.txt`。
 
+## 编译前先核全局，缺图返回设计与生成
+
+即使只委托一段，也先复用或补做[第一阶段全局规划](references/series-planning.md)。Skill 把本段适用的结论和应备图片写入 `series_plan`。只有明确无需参考图时才走纯文字。缺图先查库，必要时回到[参考图设计与生成](seedance-asset-designer/STAGE.md)，按授权制图。核图、批准和绑定后恢复原段。实片接镜帧仍由上段验收原片提取。
+
+运行 `python tools/direct_pipeline.py preflight examples/E03/E03-01.json` 可以在写稿前检查。新编译任务和旧清单迁移见[字段、缺图任务及恢复示例](references/compile-preflight.md)。
+
 ## 逐集写提示词，视频多组并行、组内串行
 
 **提示词**按指定集序逐集推进，集内按已核实的播序一次写一段。如果第 3 集开场 A1 需要第 2 集末段，A2 又承接 A1，交接未完成时就把 A1、A2 记入 `deferred`，先写独立的 B1、B2，再继续后续集。同批上游完成后回头补写。若上游尚未就绪，保留排队记录，下次运行复用已经冻结的稿件。

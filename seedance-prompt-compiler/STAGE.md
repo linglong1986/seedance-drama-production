@@ -1,5 +1,7 @@
 将批准的导演和表演设计编译成独立 Clip 执行词。
 
+即使用户直接要求编译，也先核[第一阶段全局规划](../references/series-planning.md)和[必需参考图](../references/compile-preflight.md)。核对本段适用的故事与揭示限制、角色造型、声音、视觉风格、场景和道具版本。缺全局资料先回规划，缺少必需图则把对象、用途、版本和受影响段交回[参考图设计与生成](../seedance-asset-designer/STAGE.md)，由主 Skill 继续处理。只有明确无图需求才可纯文字。核图获批并完成绑定后复查本段，再编译。实片接镜帧按串行交付另验。
+
 先读[阶段交接合同](references/stage-contract.md)，按[统一执行规范](../direct-core/Seedance统一执行规范.md)和[十五栏模板](references/template-v9.7.txt)输出。需要核对具体写法时使用[编译指南](references/writer-v9.7.md)，官方网页出处见[核读记录](references/official-guide-audit.md)。
 
 对照[整集示例](../examples/E03/plan.md)的交接方式，核查首帧、声画、素材引用和正向锁定是否抢先泄露后段内容。执行原稿保留已有十五栏。地点图、集节拍、选案与九问仅作编译依据。

@@ -62,6 +62,15 @@
       ]
     }
   ],
+  "series_plan": {
+    "version": "V1",
+    "scope": "试工最后一天，全剧一集，锁稿已读",
+    "story": "钥匙首次入画，罗姨让姚宁明早开门，姚宁确认自己留下。",
+    "cast": "罗姨是店主，沿用温厚的中年女声。姚宁是无词听者，蓝围裙保持同一条。",
+    "style": "竖屏暖色写实，南窗柔光，木柜台，姚宁画左、罗姨画右。",
+    "reference_basis": "SOURCE-01 第 10 行只允许实片接镜帧，按接戏流程单独核验。",
+    "required_images": []
+  },
   "assets": [],
   "subtitle_policy": "NONE",
   "continuity": {

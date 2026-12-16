@@ -121,6 +121,9 @@ def performance_review(cues, visuals):
 def inspect_pair(data, original, model):
     """Check explicit fields only. A matching line cannot attest action or delivery quality."""
     errors, warnings = [], []
+    from series_plan import planning_gap
+    if gap := planning_gap(data):
+        errors.append(gap["reason"])
     from asset_delivery import private_fields, prompt_leak, verify_roles, writer_rows
     for body in (original, model):
         if leak := prompt_leak(body, data.get("dialogue", [])):

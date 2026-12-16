@@ -41,6 +41,15 @@
       ]
     }
   ],
+  "series_plan": {
+    "version": "V1",
+    "scope": "门口的钥匙独立试声场景",
+    "story": "许宁给晚归家人录语音，隔壁孩子不入画。",
+    "cast": "许宁的声线略带江淮口音，越急越轻，沿用批准原文。",
+    "style": "竖屏单镜，客厅与半掩的卧室门，手机背朝镜头。",
+    "reference_basis": "SOURCE-01 第 3 行指定纯文字生成。",
+    "required_images": []
+  },
   "assets": [],
   "subtitle_policy": "NONE",
   "continuity": {

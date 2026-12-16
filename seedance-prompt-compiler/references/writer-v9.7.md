@@ -58,7 +58,7 @@ Do not carry in: scene numbers, script headings, summaries of prior scenes, unus
 Use the following headings once each, in order. Each line describes its main responsibility. Use the approved input language for content and preserve verbatim speech.
 
 1. 【场景内容】用一句话交代时间、地点、主要事件，不重复台词。
-2. 【参考素材】按实际槽位列出主体与职责。无素材时说明纯文字生成。
+2. 【参考素材】按实际槽位列出主体与职责。全局规划与本段设计明确无需上传时才写纯文字生成。缺少必需图时回到[参考图设计与生成](../../seedance-asset-designer/STAGE.md)，绑定后再写。
 3. 【空间布局】给出方向锚、行动轴、可行路径和遮挡。
 4. 【首帧与站位】只写静态可见起点。区分角色自身左右和画面左右。
 5. 【镜头组织】说明镜头数量、剪切逻辑和叙事任务。

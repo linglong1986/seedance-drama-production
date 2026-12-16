@@ -78,6 +78,15 @@
     {"shot_id": "shot-03", "cue": "左手接稳提带", "after_dialogue": "D02", "source_cue": "左手接稳身前的提带"}
   ],
   "text_locks": [{"id": "no_shutter", "text": "无快门声"}],
+  "series_plan": {
+    "version": "V1",
+    "scope": "合影独立场景",
+    "story": "第二次提醒后换手挽臂，停在准备好合影的瞬间。",
+    "cast": "暗红针织衫的母亲和浅蓝衬衫的女儿无词，摄影师始终画外。",
+    "style": "竖屏，暖灰背景，柔光写实。",
+    "reference_basis": "SOURCE-01 第 12 行指定纯文字生成。",
+    "required_images": []
+  },
   "assets": [],
   "subtitle_policy": "NONE",
   "continuity": {
