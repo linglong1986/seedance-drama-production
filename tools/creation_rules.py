@@ -4,7 +4,7 @@ from hashlib import sha256
 
 # Inclusive, one-based ranges reviewed against this exact set of six bound texts.
 # A new version, path, hash, order or legacy excerpt disables selection until reviewed.
-REVIEWED_RULESET = "68b719cac4aafd202416dba0dbc12503ba0fbda476fb67a28351057cefec08b4"
+REVIEWED_RULESET = "648a48566d5b65639b80ef5956e819077fb4c5bd15ceecb9f9cfe0cb6b03462d"
 
 # Playback review, audio acceptance, operations, external revision and empty-set image generation.
 OTHER_STAGES = {

@@ -121,7 +121,7 @@ def assemble_revision(args):
               "DIRECT 修订以本轮依据目录下的 review_context.json 为准。按目录 ID 引用，文本带行号。"
               "旧版送模稿、后期说明与回片不能证明本轮。定向 FAIL 须附同编号 ERROR 问题，"
               "旧编号不符合格式时用 finding_id 引用正式编号。门禁 FAIL 须附 G7-12 错误。",
-              "旧包 episode_rhythm.json 仅对应原版。按本轮范围、播序与新稿复核受影响的节奏、反应与无词段。"]
+              "旧包 episode_rhythm.json 仅对应原版。按本轮范围、播序与新稿复核受影响的首句有效人声、逐场零对白、覆盖画面、反应与接缝。跨镜、跨场、跨 Clip 满 3 秒复核，超过 5 秒重点复核。"]
     if scope == "SCOPED_G7":
         manual.append("按 schemas/g7_scoped_response.schema.json 回填。仅复审索引 issue_ids 及关联影响。完整 Clip 供定位。跨 Clip 接缝见补充证据。")
     else:

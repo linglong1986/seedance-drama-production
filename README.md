@@ -34,7 +34,7 @@
 
 ## 更新已有项目
 
-本次[规则绑定](references/G7_RULE_BINDINGS.json)为 1.23。旧冻结包和对应安装应成对保留。新建 DIRECT 清单明确写 `"subtitle_policy": "NONE"`，另交外挂 SRT。每次登记为同一段选定一个版本，旧冻结记录继续保留。新版本使用独立清单和输出路径，避免重跑过时的整批清单切回旧版。
+本次[规则绑定](references/G7_RULE_BINDINGS.json)为 1.24。旧冻结包和对应安装应成对保留。新建 DIRECT 清单明确写 `"subtitle_policy": "NONE"`，另交外挂 SRT。每次登记为同一段选定一个版本，旧冻结记录继续保留。新版本使用独立清单和输出路径，避免重跑过时的整批清单切回旧版。
 
 DIRECT 段号统一采用 `E数字-数字`，如 `E06-01`。单段和批量均需场景计划。独立段也用一段式场景表核实起点。未核实的稿件仅供预排。见[从首段回片到第二段绑定的完整示例](examples/serial-flow/README.md)。
 
@@ -209,7 +209,7 @@ python tools/direct_pipeline.py check examples/E01-01/manifest.json work/booksto
 python -m unittest discover -s tests -v
 ```
 
-`episode_rhythm.py` 预期在 `framing_joins` 中列出“中景 → 近景”，并定位第 2–12 秒及 14–16 秒两处无词段。`LOCATED` 只表示能按表中的顺序计算书面时窗。[使用条件与 OPEN 说明](seedance-g7-reviewer/references/review-pack-export.md)中列有适用边界。
+`episode_rhythm.py` 预期在 `framing_joins` 中列出“中景 → 近景”，并定位第 2–12 秒及 14–16 秒两处无词段。`LOCATED` 只表示能按表中的顺序计算书面时窗。[使用条件与 OPEN 说明](seedance-g7-reviewer/references/review-pack-export.md)中列有适用边界。 首段 10 秒是重点复核案例，末段 2 秒仍查是否空等。跨镜、跨场、跨 Clip 满 3 秒复核，超过 5 秒重点复核。每集另查首句有效人声、逐场零对白情况与逐句画面覆盖。
 
 两个 `check` 示例预期 `errors=[]`、`deterministic_pass=true`、`decision=REVIEW_REQUIRED`、`production_release=false`。实际图片、声音、字幕等八项外部门禁尚无实证。检查结果中的 `fov_comparison.status=NOT_RUN` 表示没有提供 Shot IR 比对材料。
 

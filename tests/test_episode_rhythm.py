@@ -59,6 +59,63 @@ class EpisodeTests(unittest.TestCase):
         self.assertEqual(report["gaps"][0]["clips"], report["order"])
         self.assertNotIn("钥匙", self.bundle(0)["final_path"].read_text(encoding="utf-8"))
 
+    def test_effective_opening_separate_from_first_sound(self):
+        plan = direct.load(self.plan)
+        for t in (12, 8, 14, False):
+            direct.write(self.plan, dict(plan, effective_start=t))
+            for i in (0, 1):
+                self.bind_plan(i)
+            if t != 12:
+                with self.assertRaisesRegex(ValueError, "effective_start"):
+                    self.report()
+                continue
+            report = self.report()
+            item = report["opening"]
+            self.assertEqual(item["first_voice_seconds"], 0)
+            self.assertEqual(item["review_range"], [12, 12])
+            self.assertIn("原则上退修", item["attention"])
+            self.assertEqual(item["effective_cues"][0]["clip_id"], "E03-02")
+            self.assertEqual(report["gaps"][0]["time_s"], [2, 12])
+
+    def test_cross_clip_thresholds_and_cross_shot_coverage(self):
+        for stop, seconds, flags in [(6.001, 2.999, (False, False)), (6, 3, (True, False)),
+                                     (4, 5, (True, False)), (3.999, 5.001, (True, True))]:
+            with self.subTest(seconds=seconds):
+                for i, (start, end) in enumerate([(0, stop), (1, 8)]):
+                    self.data[i]["dialogue"] = [dict(speaker="姚宁", text="先别动。", time=[0, 8])]
+                    text = ("【动作与对白时间轴】\n镜01，0–2秒\n"
+                            f"{start}–{end}秒 姚宁台词（画内）：「先别动。」\n镜02，2–8秒")
+                    self.bundle(i)["final_path"].write_text(text, encoding="utf-8")
+                report = self.report()
+                gap, = report["gaps"]
+                self.assertEqual(gap["clips"], report["order"])
+                self.assertEqual(gap["seconds"], seconds)
+                self.assertEqual((gap["review_3s"], gap["priority_over_5s"]), flags)
+                self.assertEqual((report["review_count"], report["priority_count"]), flags)
+                self.assertEqual(report["speech_coverage"][1]["shots"], [
+                    {"shot_id": "01", "time_s": [9, 10]}, {"shot_id": "02", "time_s": [10, 16]}])
+
+    def test_per_scene_candidates_need_a_map_and_ignore_punctuation(self):
+        self.assertEqual(self.report()["zero_dialogue_review"]["status"], "OPEN")
+        plan = direct.load(self.plan)
+        for i, words in enumerate(["……", "今天就到这儿。"]):
+            plan["clips"][i]["script_scene"] = f"3-{i+1}"
+            self.data[i]["dialogue"] = [dict(speaker="罗姨", text=words, time=[0, 8])]
+            text = f"【动作与对白时间轴】\n镜01，0–8秒\n0–2秒 罗姨心声（画外）：「{words}」"
+            self.bundle(i)["final_path"].write_text(text, encoding="utf-8")
+        for same in [False, True]:
+            if same:
+                plan["clips"][1]["script_scene"] = "3-1"
+            direct.write(self.plan, plan)
+            for i in (0, 1):
+                self.bind_plan(i)
+            report = self.report()
+            scenes = report["zero_dialogue_review"]
+            self.assertEqual(scenes["no_speech"], [] if same else ["3-1"])
+            self.assertEqual(scenes["os_vo_only"], ["3-1" if same else "3-2"])
+            self.assertEqual(report["opening"]["first_voice_seconds"], 8)
+            self.assertEqual(report["gaps"][0]["time_s"], [0, 8])
+
     def test_join_uses_actual_end_shots_and_bound_order(self):
         join, = self.report()["framing_joins"]
         self.assertEqual(join["status"], "DIFFERENT_LABELS")
@@ -148,6 +205,8 @@ class EpisodeTests(unittest.TestCase):
         data["dialogue"] = []
         self.bundle(0)["final_path"].write_text("【动作与对白时间轴】\n镜01，0–8秒\n0–8秒 两人交接。", encoding="utf-8")
         self.assertEqual(self.report()["gaps"][0]["time_s"], [0, 16])
+        self.assertEqual(self.report()["opening"]["basis"], "全程无台词")
+        self.assertTrue(self.report()["opening"]["priority_over_5s"])
 
     def test_split_fragments_count_once(self):
         p = self.bundle(0)["final_path"]
@@ -193,6 +252,8 @@ class EpisodeTests(unittest.TestCase):
             report = self.report()
             self.assertEqual("framing_joins" in report, edit == "whole_clips")
             self.assertEqual(report["scope"], "excerpt")
+            self.assertIsNone(report["opening"]["review_range"])
+            self.assertEqual(report["zero_dialogue_review"]["status"], "OPEN")
             self.assertEqual(report["status"], "OPEN" if edit == "edited" else "LOCATED")
 
     def test_reject_bad_order_partial_or_stale_sources(self):
@@ -261,6 +322,11 @@ class EpisodeTests(unittest.TestCase):
             index = json.loads(archive.read("00_集审查索引.json"))
             self.assertEqual([r["clip_id"] for r in index["clips"]], report["order"])
             self.assertIn("核验/episode_rhythm.json", manual)
+            self.assertEqual(report["review_threshold_s"], 3)
+            self.assertTrue(report["gaps"][0]["priority_over_5s"])
+            self.assertEqual(report["opening"]["first_voice_seconds"], 0)
+            self.assertIn("首句有效人声", manual)
+            self.assertIn("满 3 秒复核，超过 5 秒重点复核", manual)
             self.assertIn("framing_joins", manual)
             self.assertEqual(report["framing_joins"][0]["in"]["size"], "近景")
             self.assertIn("台身遮住它", manual)

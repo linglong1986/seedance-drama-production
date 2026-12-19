@@ -6,6 +6,7 @@ import re
 from decimal import Decimal
 from pathlib import Path
 
+from speech_timing import PRIORITY_OVER_SECONDS, REVIEW_SECONDS, gap_summary, opening
 from clip_framing import SIZES, edge_sizes, framing_joins
 from direct_dialogue import NATURAL, SHOT, TIME_WINDOW, align_split_dialogue, dialogue_records, reversed_onsets, sections_of
 
@@ -77,6 +78,8 @@ def _speech(text, data):
     aligned = align_split_dialogue(data["dialogue"], actual)
     if len(aligned) != len(data["dialogue"]) or any(reversed_onsets(rows)):
         return None
+    result = []
+    index = 0
     for lock, said in zip(data["dialogue"], aligned):
         if any(said.get(key) != lock[key] for key in ("speaker", "text")):
             return None
@@ -84,13 +87,50 @@ def _speech(text, data):
         lo, hi = lock["time"]
         if not lo <= start < end <= hi or (lock.get("time_mode") == "exact" and [start, end] != [lo, hi]):
             return None
-    return rows
+        # Preserve the written decimals and count same-window fragments once.
+        result.append((*rows[index], said))
+        index += len(said.get("fragments", [said["text"]]))
+    return result
+
+
+def _coverage(text, clip, offset, rows):
+    """Map separately timed utterances to overlapping written shots, never the reverse."""
+    timeline = next(body for name, body in sections_of(text) if name == "动作与对白时间轴")
+    shots = [(m[1], Decimal(m[2]), Decimal(m[3])) for m in SHOT.finditer(timeline)]
+    for start, end, cue in rows:
+        yield dict(clip_id=clip, speaker=cue["speaker"], kind=cue["kind"], text=cue["text"],
+                   screen_position=cue.get("screen_position"),
+                   time_s=[float(offset + start), float(offset + end)],
+                   shots=[dict(shot_id=number, time_s=[float(offset + max(a, start)),
+                                                      float(offset + min(b, end))])
+                          for number, a, b in shots if a < end and b > start])
+
+
+def _scene_review(plan, cues):
+    """Only group explicitly mapped whole clips. Original scene attribution needs a reader."""
+    if plan["scope"] != "episode":
+        return dict(status="OPEN", reason="excerpt")
+    by_clip = {}
+    kinds = {}
+    for row in plan["clips"]:
+        scene = row.get("script_scene")
+        if not isinstance(scene, str) or not scene.strip():
+            return dict(status="OPEN", reason="script_scene_mapping_required")
+        by_clip[row["clip_id"]] = scene
+        kinds.setdefault(scene, set())
+    for cue in cues:
+        kinds[by_clip[cue["clip_id"]]].add(cue["kind"])
+    return dict(status="CANDIDATES", scenes_checked=len(kinds), scenes=list(kinds),
+                no_speech=[k for k, v in kinds.items() if not v],
+                os_vo_only=[k for k, v in kinds.items() if v and "台词" not in v])
 
 
 def episode_report(bundles, *, excluded=False):
     """Produce navigation evidence only. No quality verdict or inferred audience response."""
     plans = [read_plan(b["manifest_path"], b["manifest"]) for b in bundles]
-    report = {"status": "OPEN", "basis": "written_speech_and_framing", "review_threshold_s": 10}
+    report = {"status": "OPEN", "basis": "written_speech_and_framing", "review_threshold_s": REVIEW_SECONDS,
+              "priority_over_s": PRIORITY_OVER_SECONDS, "opening": {"basis": "待核", "review_range": None},
+              "zero_dialogue_review": {"status": "OPEN"}}
     from voice_continuity import episode_voice_conflicts
     conflicts = episode_voice_conflicts(bundles)
     if conflicts:
@@ -112,7 +152,7 @@ def episode_report(bundles, *, excluded=False):
         from clip_continuity import state_joins
         report["state_joins"] = state_joins(ordered)
 
-    spans, speech, edges = [], [], {}
+    spans, speech, edges, cues = [], [], {}, []
     unresolved = None
     offset = Decimal(0)
     for clip in plan["order"]:
@@ -127,10 +167,12 @@ def episode_report(bundles, *, excluded=False):
         edges[clip] = edge_sizes(data, text)
         rows = _speech(text, data)
         if (not duration.is_finite() or duration <= 0 or rows is None
-                or any(not 0 <= a < b <= duration for a, b in rows)):
+                or any(not 0 <= a < b <= duration for a, b, _ in rows)):
             unresolved = unresolved or clip
             continue
-        speech.extend((offset + a, offset + b) for a, b in rows)
+        spoken = [(a, b, cue) for a, b, cue in rows if any(c.isalnum() for c in cue["text"])]
+        cues.extend(_coverage(text, clip, offset, spoken))
+        speech.extend((offset + a, offset + b) for a, b, _ in spoken)
         spans.append((clip, offset, offset + duration, bundle["revision"], sha))
         offset += duration
 
@@ -140,16 +182,26 @@ def episode_report(bundles, *, excluded=False):
                     clips=[{key: by_id[clip][key] for key in ("clip_id", "revision", "candidate_sha256")}
                            for clip in plan["order"]])
 
-    # Union simultaneous/overlapping dialogue, OS, VO and split fragments.
-    gaps = []
-    cursor = Decimal(0)
-    for start, end in sorted(speech) + [(offset, offset)]:
-        if start > cursor:
-            gaps.append({"time_s": [float(cursor), float(start)], "duration_s": float(start - cursor),
-                         "review_10s": start - cursor >= 10,
-                         "clips": [clip for clip, a, b, _, _ in spans if a < start and b > cursor]})
-        cursor = max(cursor, end)
-    return dict(report, status="LOCATED", duration_s=float(offset), gaps=gaps,
+    report.update(gap_summary(offset, speech))
+    for gap in report["gaps"]:
+        start, end = gap["start"], gap["end"]
+        gap.update(time_s=[start, end], duration_s=gap["seconds"],
+                   review_10s=gap["seconds"] >= 10,  # Legacy output only. Review starts at 3 s.
+                   clips=[clip for clip, a, b, _, _ in spans if float(a) < end and float(b) > start])
+    if plan["scope"] == "episode":
+        info = dict(seconds=float(offset), source="written", speech_intervals=[c["time_s"] for c in cues])
+        if "effective_start" in plan:
+            info["effective_start"] = plan["effective_start"]
+        report["opening"] = opening(plan["episode_id"], cues[0] if cues else None, info, False)
+        if "effective_start" in info:
+            report["opening"]["effective_cues"] = [
+                c for c in cues if c["time_s"][0] <= info["effective_start"] < c["time_s"][1]]
+    else:
+        report["opening"]["reason"] = "excerpt"
+        for gap in report["gaps"]:
+            gap["position"] = "片段内"
+    return dict(report, status="LOCATED", duration_s=float(offset), speech_coverage=cues,
+                zero_dialogue_review=_scene_review(plan, cues),
                 clips=[dict(clip_id=clip, time_s=[float(a), float(b)], revision=rev, candidate_sha256=sha)
                        for clip, a, b, rev, sha in spans])
 

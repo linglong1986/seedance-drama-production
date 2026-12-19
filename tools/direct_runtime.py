@@ -640,7 +640,9 @@ def _write_episode(episode_id, bundles, task_rows, episode_directory):
         "LOCATED 只表示已定位文字发声空档。scope=excerpt 只审所给片段。OPEN 时按可核实范围审，"
         "核实播序前不要按下文排列推断整集、无词时长或结局。"
         "按 framing_joins 对读前段末镜和后段首镜，在 G7-02、09 检查景别变化与动作接续。不同标签不证明画面能接。"
-        "在相关镜头的 G7-01、03、08、09、10 记录节奏推进、对白互动、无词段和接缝。", "",
+        "在相关镜头的 G7-01、03、08、09、10 记录节奏推进、对白互动、无词段和接缝。"
+        "逐集核 opening 首句有效人声、逐场零对白检查及 speech_coverage 对应的镜号和画面。"
+        "跨镜、跨场、跨 Clip 满 3 秒复核，超过 5 秒重点复核。逐段说明保留或调整理由，短段也查空等。", "",
     ])
     manual_sections.extend(shared_packet_sections(bundles))
     for bundle in bundles:

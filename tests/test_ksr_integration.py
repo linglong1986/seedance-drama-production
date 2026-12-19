@@ -24,7 +24,7 @@ AUDIT = REF / "KSR_DIRECTOR_PLUS_V5_MIGRATION_AUDIT.md"
 IDS = ["director-core", "acting-core", "seedance-unified", "natural-language-core",
        "project-contract-core", "location-designer-core"]
 # The new or revised paragraphs also apply to clips without speech or media.
-SHARED = {"director-core": (18, 20, 30, 31, 33, 53, 86, 90, 94, 98, 102, 106),
+SHARED = {"director-core": (18, 20, 30, 31, 33, 49, 53, 86, 90, 94, 98, 102, 106),
           "acting-core": (9, 11, 15, 35, 37, 53, 77, 87)}
 
 
@@ -195,9 +195,10 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in rules], IDS)
         self.assertEqual(runtime.ruleset_digest(runtime.rule_bindings(rules)), creation_rules.REVIEWED_RULESET)
         self.assertEqual(LEDGER["target_binding"], "G7-RULE-BINDINGS-1.21")
-        self.assertEqual(direct.load(REF / "G7_RULE_BINDINGS.json")["manifest_version"], "G7-RULE-BINDINGS-1.23")
-        for row in rules[:2]:
-            self.assertEqual(row["version"], "v9.9.5-DIRECT")
+        self.assertEqual(direct.load(REF / "G7_RULE_BINDINGS.json")["manifest_version"], "G7-RULE-BINDINGS-1.24")
+        self.assertEqual(rules[0]["version"], "v9.9.7-DIRECT")
+        self.assertEqual(rules[1]["version"], "v9.9.5-DIRECT")
+        self.assertEqual(rules[4]["version"], "v9.9.7-DIRECT")
         event = direct.load(ROOT / "examples/E02-01/manifest.json")["dialogue"][0]
         for kind, screen, cue in [("", "", ""), ("台词", "画内", "短收"), ("台词", "画外", "压低声音"),
                                   ("心声", "画外", "闭唇"), ("旁白", "画外", "平静"),

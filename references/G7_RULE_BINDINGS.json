@@ -1,5 +1,5 @@
 {
-  "manifest_version": "G7-RULE-BINDINGS-1.23",
+  "manifest_version": "G7-RULE-BINDINGS-1.24",
   "coverage_version": "G7-COVERAGE-1.3",
   "required_rule_ids": [
     "director-core",
@@ -12,9 +12,9 @@
   "rules": [
     {
       "id": "director-core",
-      "version": "v9.9.5-DIRECT",
+      "version": "v9.9.7-DIRECT",
       "path": "direct-core/导演分镜与摄影核心规范.md",
-      "sha256": "0773e7d1b310ee031d7e2ffe3bef44e17d3ec198f2c469b6c1b733625eaac82b",
+      "sha256": "84c4238b93f9a325d528110e0c19099d11dbfedb9743d21ce3b55e0c74439ae6",
       "scope": "Director, cinematography, shot motivation, editing logic, and shot continuity"
     },
     {
@@ -40,9 +40,9 @@
     },
     {
       "id": "project-contract-core",
-      "version": "v9.9.4-DIRECT",
+      "version": "v9.9.7-DIRECT",
       "path": "direct-core/项目锁稿与批量质量合同.md",
-      "sha256": "c72c8b607660a7a868ed34d89e907ac5152d034d1c957e9b0e6c3e78995bd68d",
+      "sha256": "aa555ff240b932960a44750eb670c90992965ed0dc8222fd5aa55f15fdb61829",
       "scope": "Locked facts, 15-column contract, version binding, workflow, and external gates"
     },
     {
