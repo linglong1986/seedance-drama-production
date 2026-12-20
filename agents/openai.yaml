@@ -1,4 +1,4 @@
 interface:
-  display_name: "Seedance 短剧制作 · DIRECT"
-  short_description: "默认省 Token，同场合写、逐段校验，复用已冻结稿件"
-  default_prompt: "使用 $seedance-drama-production。项目默认省 Token，复用规划和资产，分镜与表演合写，只交所需成品和例外。按指定集序推进，同场接戏等上段实片验收。"
+  display_name: "Seedance 短剧编剧与导演"
+  short_description: "从短剧情绪节拍到导演分镜、人物表演和 Seedance 视频提示词"
+  default_prompt: "使用 $seedance-drama-production。保留锁稿、已批调度和音色。按观众获知信息的先后设计镜头，把说话人与听者反应写在同一份分镜里。只交本次指定的成果。"

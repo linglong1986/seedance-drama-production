@@ -1,4 +1,36 @@
-# Seedance 短剧制作 · DIRECT 连载版
+# Seedance 短剧制作 · 编剧、导演与提示词
+
+从 [SKILL.md](SKILL.md) 进入。用短剧叙事决定观众何时看懂，用 KSR 设计怎么拍，再把选定的镜头写成 Seedance 可执行的画面。分镜、表演和原话合写一次。只交分镜时到此结束。
+
+> 使用 $seedance-drama-production。按这场锁稿只交导演分镜。保留原台词和镜数，让我看清谁先听懂、谁还在误会，标出下一段要接的动作。
+
+> 使用 $seedance-drama-production。沿用已批分镜和音色，只交本段 Seedance 送模稿。缺素材时列出对应镜号和用途。
+
+## 六文件轻量版
+
+| 模块 | 什么时候读 |
+| --- | --- |
+| [入口](SKILL.md) | 先核范围、版本与交付终点 |
+| [短剧叙事](references/short_drama.md) | 选题、开场、情绪起伏、揭示时机、镜长与集尾兑现 |
+| [KSR 镜头语言](references/ksr_principles.md) | 用原编号 K01–K35 选视点、机位、调度、声音与切点 |
+| [表演工艺](references/acting_craft.md) | 用共同事件、人物目标、身体和微表情写出反应差异 |
+| [空间与连续性](references/continuity.md) | 设计机位前定布局，接戏时查首末态、知情、光向与素材职责 |
+| [Seedance 转写](references/prompt_writer.md) | 从已定分镜写每段独立正文，或按需交十五栏 |
+
+在仓库根目录运行下列命令可分别导出轻量版与独立选题库。只需 Python 标准库。输出用新文件名。只做分镜或提示词时只需第一条。
+
+```sh
+python tools/package_skill.py seedance-drama-production-lite.zip
+python tools/package_skill.py --ideas idea-bank.md
+```
+
+将 ZIP 内的 `seedance-drama-production/` 解压到 `.agents/skills/`，保留 `references/` 层级。轻量版与完整版共用技能名，同一目录选装一个，升级时保留旧项目和对应安装。需要选题时单独提供 `idea-bank.md`。库中 100 条创意取自[原文](references/编剧+分镜-%20Short%20Drama%20Screenwriter.md)末节，分镜和转写不加载。
+
+**来源与取舍**　按 [Short Drama Screenwriter](references/DIRECTION_AUDIT.md)、[KSR Director Plus v5](references/KSR_DIRECTOR_PLUS_V5_MIGRATION_AUDIT.md)、[Writer 原稿](seedance-prompt-compiler/references/seedance-prompt-writer.source.md)和[扩展稿](references/提示词编译%20-%20Seedance%202.5%20Prompt%20Writer.md)重组。参考[微表情库](references/真人短剧通用微表情库.md)与[空间合同](seedance-location-designer/references/stage-contract.md)。保留原理和适用条件，原版镜长、群演数、运镜偏好和资产预设不覆盖锁稿。
+
+**按需进入制作**　仅完整仓库提供[资产制作](seedance-asset-designer/STAGE.md)、[正式编译](seedance-prompt-compiler/STAGE.md)和[独立 G7](seedance-g7-reviewer/STAGE.md)。获批节拍、空间图和合写分镜按 [E03 示例](examples/E03/E03-01.json)作为项目依据进入 `source_files`。六份创作文件不替换 DIRECT 和 G7 已绑定的六项规则，也不会被整包塞进每段请求。
+
+## 完整版 · DIRECT 连载制作
 
 [安装和使用](references/asset-guide.md) · [人物四宫格](seedance-asset-designer/references/character-four-grid.md) · [两段完整示例](examples/asset-flow/README.md) · [附件取舍](references/asset-migration.md) · [测试与开销](references/asset-report.md)
 
@@ -91,9 +123,9 @@ python tools/scene_plan.py examples/E03/scene.json examples/E03/E03-01.json exam
 
 [《试工最后一天》节拍表](examples/E03/beats.json)演示可选的 `last_size` 与 `first_size`。新同场批量流程由 Skill 在编译前填齐每个直拼切点的两侧景别。相同或缺失会在创作前报错。执行稿和画布提示词都须保留切点景别，偏离计划或无法定位时不交付该段送模稿。旧清单中两端明写相同景别也会在生成前报错。整集检查另从两份执行稿提取景别作对照。缺播序或有重剪时按实际剪辑表逐对核实。见[检查说明](seedance-g7-reviewer/references/review-pack-export.md)。
 
-## 新分镜按整秒估算，切点看表演
+## 先看戏剧任务，再定镜长
 
-所有模式默认按 1 秒估算。时长未定时，提案可只写镜头顺序。把动作落点、台词或情绪变化作为切镜信号，给表演留出自然浮动。用「短暂停顿」「尾音跨切」交代先后，避免给眼神、脚步和尾音逐项分配小数秒。动作预演只核空间、遮挡、动作可行性和接戏。
+未锁镜头先按[七类戏剧任务](references/short_drama.md)试排。例如开篇冲击可试 0.8–2 秒，情绪重场可试 4–8 秒。常规戏可按整秒粗估或只写镜头顺序。把动作落点、台词或情绪变化作为切镜信号，给表演留出自然浮动。用「短暂停顿」「尾音跨切」交代先后，避免给眼神、脚步和尾音逐项分配小数秒。已批时窗原样保留。
 
 镜 33 的动作可以这样写。
 
