@@ -1,4 +1,4 @@
-"""Check the optional copy-ready text against a DIRECT manuscript. Never rewrite either."""
+"""Check copy-ready text against DIRECT. Series delivery lays out an unchanged manuscript."""
 import argparse
 import hashlib
 import json
@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from direct_dialogue import (HEADINGS, NATURAL, QUOTE, TIME_WINDOW, VOICE_LINE, action_windows,
+from direct_dialogue import (HEADINGS, NATURAL, QUOTE, SHOT, TIME_WINDOW, VOICE_LINE, action_windows,
                              mask_visual_quotes, reversed_onsets, sections_of, unrecognized_speech,
                              voice_contract, voice_lines, voice_metadata_fields)
 from clip_framing import SHOT_ROW, edge_sizes
@@ -23,6 +23,12 @@ PARAM = re.compile(
 FILES = (("MODEL-GUIDE", "model_guide", "model-prompt.md"),
          ("MODEL-CHECK", "model_check", "model_check.json"),
          ("MODEL-PROMPT", "model_prompt", "model_prompt.txt"))
+
+SERIES_GUIDE = (
+    "只写十五栏和稿外备注。程序从十五栏排出送模稿，各栏直接写可拍内容，勿写分析过程。"
+    "光学与景别每镜一行，以镜号开头。摄影机写共用机位或按同样镜号分行。时间轴镜号与时段独占一行。"
+    "素材引用、原话、固定音色和接戏短语须可直接照用。输出设置把参数和画面限制分开写。\n"
+)
 
 
 def delivery_sections(guide):
@@ -84,6 +90,58 @@ def creation_options(schema, guide):
 
 def rows(text):
     return [line.strip() for line in text.splitlines() if line.strip()]
+
+
+def assemble_series(original):
+    """Reorder one checked manuscript without generating or paraphrasing dialogue."""
+    parts = dict(sections_of(original))
+    timeline = rows(parts["动作与对白时间轴"])
+    shots = {m[1]: [] for line in timeline if (m := SHOT.match(line))}
+    assets = rows(parts["参考素材"])
+    if assets in (["纯文字生成。"], ["本段纯文字生成。"]):
+        assets = []
+    output = assets + rows(parts["场景内容"])
+    for key in ("空间布局", "光线", "成像基调", "镜头组织", "角色表演任务", "物理"):
+        output.extend(rows(parts[key]))
+    for key in ("光学与景别", "摄影机"):
+        # Earlier multi-shot plans sometimes put two numbered rows on one line.
+        body = re.sub(r"(?<=[。；;])\s*(?=(?:镜头?\s*|S)\d+[，,、：:\s])", "\n", parts[key], flags=re.I)
+        for row in rows(body):
+            marker = SHOT_ROW.match(row)
+            if not marker:
+                output.append(row)
+            elif marker[1] in shots:
+                shots[marker[1]].append(row[marker.end():].lstrip("，,、：: "))
+            else:
+                raise ValueError("unknown_camera_shot:" + marker[1])
+    first = True
+    for line in timeline:
+        marker = SHOT.match(line)
+        if not marker:
+            output.append(line)
+            continue
+        if NATURAL.search(line):
+            raise ValueError("separate_voice_row_required")
+        details = [s for s in shots[marker[1]] if s]
+        framing = "".join(s if s[-1] in "，。！？；,.!?;" else s + "。" for s in details)
+        output.append(marker[0] + ("，" + framing if framing else ""))
+        if first:
+            output.extend(rows(parts["首帧与站位"]))
+            first = False
+        if suffix := line[marker.end():].lstrip("，,、：: "):
+            output.append(suffix)
+    output.extend(rows(parts["正向锁定"]))
+    output.extend(rows(parts["声音"]))
+    # Only strip standalone technical settings, never truncate a mixed instruction.
+    for line in rows(parts["输出设置"]):
+        fields = re.split(r"[，,；;。]", line)
+        kept = [s.strip() for s in fields if s.strip() and not re.fullmatch(
+            r"(?:(?:画幅|分辨率|帧率|总时长|生成时长|声音开关|generate_audio)\s*[:：=]?\s*)?"
+            r"(?:9:16|16:9|4:3|3:4|1:1|21:9|\d{3,4}\s*[x×]\s*\d{3,4}|\d+\s*fps|"
+            r"\d{3,4}p|4k|\d+(?:\.\d+)?秒|true|false)\s*(?:竖屏|横屏)?", s.strip(), re.I)]
+        if kept:
+            output.append("，".join(kept) + "。")
+    return "\n".join(output)
 
 
 def performance_review(cues, visuals):
@@ -281,12 +339,23 @@ def inspect_pair(data, original, model):
                 production_release=False)
 
 
-def save_delivery(directory, data, candidate, value, guide, *, gate):
+def save_delivery(directory, data, candidate, value, guide, *, gate, assemble=False):
     """Additional files belong to this run only. The fifteen-column source stays intact."""
     from asset_delivery import require_production_rows
     require_production_rows(data["assets"])
+    original = candidate.read_text(encoding="utf-8")
+    assembly_error = None
+    if assemble:
+        try:
+            value = assemble_series(original)
+        except ValueError as error:
+            value, assembly_error = "", str(error)
     text = (value.strip() if isinstance(value, str) else "") + "\n"
-    report = inspect_pair(data, candidate.read_text(encoding="utf-8"), text)
+    report = inspect_pair(data, original, text)
+    if assemble:
+        report["method"] = "local_from_execution_prompt"
+    if assembly_error:
+        report["errors"].append(assembly_error)
     if gate["state"] not in CANVAS_STATES:
         report.update(delivery_state="DRAFT", canvas_gate=gate, submission_allowed=False)
     report.update(source_review=load(directory / "check.json")["review_required"],

@@ -76,13 +76,13 @@ class CreationRulesTests(unittest.TestCase):
             self.assertIn("Bind the references", guide)
             self.assertIn("Acting and micro-", guide)
 
-    def test_example_packets_trim_rules_without_trimming_any_project_source(self):
+    def test_auto_example_packets_trim_rules_without_trimming_any_project_source(self):
         examples = ROOT / "examples"
         manifests = [*examples.glob("*/manifest.json"), *examples.glob("E03/E03-??.json")]
         self.assertGreaterEqual(len(manifests), 6)
         for path in manifests:
             with self.subTest(clip=path.parent.name, file=path.name):
-                data = direct.load(path)
+                data = dict(direct.load(path), creation_rule_mode="auto")
                 sources = [runtime.read_bound(path.parent, item) for item in data["source_files"]]
                 audit = {}
                 packet = runtime.creation_prompt(data, sources, self.rules, audit=audit)
@@ -91,7 +91,10 @@ class CreationRulesTests(unittest.TestCase):
                 self.assertEqual(json.loads(contract), runtime.clip_contract(data))
                 self.assertEqual(json.loads(raw), sources)
                 self.assertEqual(audit["sent_chars"], sum(len(r["content"]) for r in json.loads(rules)))
-                self.assertEqual(audit["sent_chars"], direct.check(path)["creation_rule_preview"]["sent_chars"])
+                self.assertEqual(audit["sent_chars"], select_rules(data, self.rules, self.digest)[1]["sent_chars"])
+                current = direct.load(path)
+                self.assertEqual(select_rules(current, self.rules, self.digest)[1]["sent_chars"],
+                                 direct.check(path)["creation_rule_preview"]["sent_chars"])
                 # Only a regression ceiling for the repository's text-only examples.
                 if "media" in audit["omitted_groups"]:
                     self.assertLessEqual(audit["sent_chars"], 16000)
@@ -107,7 +110,7 @@ class CreationRulesTests(unittest.TestCase):
                 for spoken in ([], data["dialogue"]):
                     files = [dict(s, line_range=[1, 2]) if partial and s["kind"] == "location_map"
                              else s for s in data["source_files"]]
-                    spec = dict(data, source_files=files, dialogue=spoken, assets=assets)
+                    spec = dict(data, source_files=files, dialogue=spoken, assets=assets, creation_rule_mode="auto")
                     rows, info = select_rules(spec, self.rules, self.digest)
                     self.assertEqual("location_map" in info["handoffs"], not partial)
                     self.assertIn("director_design", info["handoffs"])
@@ -126,6 +129,79 @@ class CreationRulesTests(unittest.TestCase):
                     self.assertEqual("逐字照录 `voice_ref`" in body, bool(spoken))
                     for cue in ("不能擅改锁定方案", "未决条件", "遮挡物", "画外", "固定机位"):
                         self.assertIn(cue, body)
+
+    def test_compact_only_changes_rule_excerpts_and_replays_them(self):
+        path = ROOT / "examples/E03/E03-01.json"
+        data = direct.load(path)
+        sources = [runtime.read_bound(path.parent, item) for item in data["source_files"]]
+        marker = "\n本次适用的静态专业规则\n"
+        for dialogue in (data["dialogue"], []):
+            spec = dict(data, dialogue=dialogue, creation_rule_mode="auto")
+            original = runtime.creation_prompt(spec, sources, self.rules)
+            audit = {}
+            packet = runtime.creation_prompt(dict(spec, creation_rule_mode="compact"), sources,
+                                             self.rules, audit=audit)
+            self.assertEqual(packet.split(marker)[0], original.split(marker)[0])
+            self.assertEqual(audit["mode"], "compact")
+            self.assertLess(len(packet), len(original) - 3000)
+            self.assertEqual("speech" in audit["omitted_groups"], not dialogue)
+            self.assertEqual("逐字照录 `voice_ref`" in packet, bool(dialogue))
+            for cue in ("实际占幅", "重心", "无台词段同样追踪行动", "每位非发声者", "手位",
+                        "固定机位保持固定", "无对白字幕", "47° 或 29°", "未决条件"):
+                self.assertIn(cue, packet)
+            rows = json.loads(packet.split(marker)[1])
+            self.assertEqual([r["id"] for r in rows], [r["id"] for r in self.rules])
+            for rule, row in zip(self.rules, rows):
+                lines = rule["content"].splitlines(keepends=True)
+                info = audit["excerpts"][rule["id"]]
+                for first, last in reversed(info["omitted_lines"]):
+                    self.assertTrue(1 <= first <= last <= len(lines))
+                    del lines[first - 1:last]
+                self.assertEqual(row["content"], "".join(lines))
+                self.assertEqual(hashlib.sha256(row["content"].encode()).hexdigest(), info["sent_sha256"])
+
+    def test_timing_policy_applies_to_every_mode_and_silent_shots(self):
+        data = direct.load(ROOT / "examples/E03/E03-01.json")
+        for mode in ("auto", "compact", "series", "full"):
+            for speech in ([], data["dialogue"]):
+                spec = dict(data, creation_rule_mode=mode, dialogue=speech)
+                audit = {}
+                packet = runtime.creation_prompt(spec, [], self.rules, audit=audit)
+                self.assertEqual(audit["mode"], mode)
+                for phrase in ("按 1 秒估算", "共用镜头时段", "尾音跨切", "已批时窗和接戏点照录"):
+                    self.assertIn(phrase, packet)
+                self.assertNotIn("动作行写姓名和起止", packet)
+                guide = model_prompt.guide_text(omitted_groups=audit["omitted_groups"])
+                self.assertIn("短暂停顿", guide)
+                self.assertIn("锁定小数不得取整", guide)
+
+    def test_compact_fallback_uses_the_existing_views(self):
+        data = direct.load(ROOT / "examples/E03/E03-01.json")
+        files = data["source_files"]
+        for extra, reason in [
+            (dict(version="v9.8-DIRECT"), "legacy_manifest"),
+            (dict(source_files=files[:3]), "incomplete_handoff"),
+            (dict(source_files=files + [dict(files[3], line_range=[1, 2])]), "incomplete_handoff"),
+            (dict(continuity={"previous_episode": {"clip_id": "E02-01"}}), "episode_handoff"),
+            (dict(assets=[{"asset_type": "video"}]), "special_media_or_voice"),
+            (dict(assets=[{"voice_bindings": []}]), "special_media_or_voice"),
+            (dict(reference_videos=["A"]), "special_media_or_voice"),
+            (dict(voice_exceptions=[{}]), "special_media_or_voice"),
+        ]:
+            with self.subTest(extra=extra):
+                spec = {**data, **extra}
+                auto, _ = select_rules(dict(spec, creation_rule_mode="auto"), self.rules, self.digest)
+                view, audit = select_rules(dict(spec, creation_rule_mode="compact"), self.rules, self.digest)
+                self.assertEqual((audit["mode"], audit["reason"]), ("auto", reason))
+                self.assertEqual(view, auto)
+        data["creation_rule_mode"] = "compact"
+        for spec, digest in ((data, "changed"), (dict(data, rule_refs=[{"id": "acting-core"}]), self.digest)):
+            view, audit = select_rules(spec, self.rules, digest)
+            self.assertEqual((view, audit["mode"]), (self.rules, "full"))
+        view, audit = select_rules(dict(data, assets=[{"kind": "image"}]), self.rules, self.digest)
+        self.assertEqual(audit["mode"], "compact")
+        self.assertNotIn("media", audit["omitted_groups"])
+        self.assertIn("已绑定素材编号", "".join(r["content"] for r in view))
 
     def test_delivery_guide_keeps_locked_lines_and_falls_back_to_the_complete_method(self):
         short = model_prompt.guide_text(omitted_groups=["other_stages", "media"])

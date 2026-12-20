@@ -262,6 +262,7 @@ class SceneTests(unittest.TestCase):
             self.assertTrue(continuity.inspect_cues(data, original, bad))
         wrong = original.replace("4–6秒 姚宁", "6–8秒 姚宁")
         self.assertTrue(continuity.inspect_cues(data, wrong))
+        self.assertTrue(continuity.inspect_cues(data, original.replace("4–6秒 姚宁", "姚宁")))
         bad = model.replace("南窗柔光", "北侧强光")
         self.assertIn("continuity_anchor_missing:fixed:南窗柔光", model_prompt.inspect_pair(data, original, bad)["errors"])
 
@@ -292,9 +293,9 @@ class SceneTests(unittest.TestCase):
 
         registry = self.root / "batch.sqlite"
         with patch.object(runtime, "launch", side_effect=author):
-            result = run_batch(registry, paths[::-1])
+            result = run_batch(registry, paths[::-1], scene_size=1)
             self.assertEqual(result["pending"], [], result)
-            self.assertEqual(run_batch(registry, paths)["pending"], [])
+            self.assertEqual(run_batch(registry, paths, scene_size=1)["pending"], [])
         self.assertEqual(seen, ["E03-01", "E03-02"])
         self.assertFalse(result["production_release"])
         with zipfile.ZipFile(result["clips"][-1]["episode_package"]) as archive:

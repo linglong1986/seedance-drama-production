@@ -100,6 +100,13 @@ class ActingContractTests(unittest.TestCase):
         text = self.model.replace("女儿右手挽上母亲左臂。", "没有出现女儿右手挽上母亲左臂的动作。")
         self.assertIn("performance_cue_negation:shot-03:女儿右手挽上母亲左臂", self.inspect(text)["review"])
 
+    def test_trigger_can_follow_a_spoken_event_without_microtiming(self):
+        for cue, expected in (("等摄影师说完，", False), ("摄影师还没说完，", True), ("", True)):
+            result = self.check(self.source.replace("7.5–10秒 女儿", cue + "女儿"))
+            self.assertFalse(result["errors"])
+            self.assertEqual("performance_trigger_requires_review" in
+                             {r["code"] for r in result["review_required"]}, expected)
+
     def test_cut_time_cannot_disappear_or_move(self):
         for text in (self.model.replace("4–5.5秒，", ""),
                      self.model.replace("4–5.5秒，降至手部高度拍特写", "降至手部高度拍特写，4–5秒"),
@@ -153,11 +160,18 @@ class ActingContractTests(unittest.TestCase):
         text = self.source.replace("1–2.5秒", "3–4.5秒").replace("6–7.5秒", "5–6.5秒")
         second = next(line for line in text.splitlines() if "5–6.5秒 摄影师台词" in line)
         text = text.replace(second + "\n", "").replace("镜03，5.5–12秒", second + "\n镜03，5.5–12秒")
-        for cue, expected in (("清楚", "D02"), ("音量", "D01")):
-            result = self.check(text.replace("画外，" + cue, "画外，跨切续声，" + cue))
-            self.assertFalse(result["errors"])
-            self.assertEqual([i["id"] for i in result["review_required"]
-                              if i["code"] == "dialogue_cross_cut_bridge_unverified"], [expected])
+        for bridge in ("跨切续声", "尾音跨切"):
+            for cue, expected in (("清楚", "D02"), ("音量", "D01")):
+                result = self.check(text.replace("画外，" + cue, f"画外，{bridge}，" + cue))
+                self.assertFalse(result["errors"])
+                self.assertEqual([i["id"] for i in result["review_required"]
+                                  if i["code"] == "dialogue_cross_cut_bridge_unverified"], [expected])
+
+    def test_quoted_or_negated_tail_is_not_a_bridge_instruction(self):
+        for note in ("禁止尾音跨切", "尾音不跨切", "不保留尾音跨切", "低声"):
+            line = f"1–4秒 甲台词（画外，{note}）：「尾音跨切。」"
+            self.assertFalse(direct.declares_crosscut_voice_bridge("", {"speaker": "甲"},
+                                                                    {"source_line": line}, False))
 
     def test_nonstandard_speech_and_invalid_timeline(self):
         for extra in ("8–9秒 母亲说：“好了。”", "8–9秒 女儿台词：「好了。」"):

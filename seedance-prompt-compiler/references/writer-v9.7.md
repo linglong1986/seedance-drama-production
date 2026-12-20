@@ -18,7 +18,7 @@ Write in plain, clear, instruction-style language. Fewer precise words beat many
 
 门口这场戏，若只写“周远焦急地问，林夏冷淡地答”，观众看不出谁挡着谁。周远问话时，林夏还在拉箱往前走。她停步，周远才收轻尾音。林夏侧身要过，周远退开。这个因果来自同一件事。换成不能离座的戏，可以只看对方有没有接稳、自己敢不敢松手。不要移植门口的动作、语气或道具。
 
-给连续动作一个完整的时间段，发声另起一行，用实际起止表示并行。仅有整秒创作意向时，细节可按现场反馈安排。已有精确窗则保留原值。一次概括主动作，局部写决定结果的变化，少用成语与夸张表情。不要给人物排逐字、逐拍动作清单。参见[官方核读](official-guide-audit.md)。
+新设计按 1 秒估算，镜内普通动作沿用镜头时段，写人物、触发和结果。短暂停顿、尾音跨切以相对顺序表达。发声另起一行保留时窗。画外同期、跨句连续行动与已登记接戏点需要标时时，只写一条覆盖相关时段的动作行。已有精确窗保留原值，剪辑时据回片校准。参见[官方核读](official-guide-audit.md)。
 
 Trace the visible first frame, the subject’s line of sight and each light source. Use optical effects only where the design supports them. Check actual model capabilities at the selected generation endpoint.
 

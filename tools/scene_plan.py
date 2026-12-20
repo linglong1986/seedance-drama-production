@@ -128,6 +128,10 @@ def plan_scene(path, manifests, *, write=False):
         for k, value in card.items():
             require(k not in existing or existing[k] == value, f"scene_conflicts_with_lock:{clip}:{k}")
         existing.update(card)
+        # Make the choice explicit only on a new plan. Never reinterpret
+        # an existing manifest, revision, or an explicit writer preference.
+        if data.get("version") == "v9.9-DIRECT":
+            data.setdefault("creation_rule_mode", "series")
         direct.validate_manifest(data)
         sources = [read_bound(manifest.parent, s) for s in data["source_files"]]
         signature = shared_signature(scene, data)

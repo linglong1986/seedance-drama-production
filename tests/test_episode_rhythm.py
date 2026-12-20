@@ -282,6 +282,16 @@ class EpisodeTests(unittest.TestCase):
             episode_report(bundles)
 
     def test_location_plan_and_beats_reach_creation_and_frozen_zip(self):
+        for data in self.data:
+            data["creation_rule_mode"] = "auto"
+        self._check_episode_export("auto")
+
+    def test_compact_creation_keeps_episode_evidence_and_full_g7(self):
+        for data in self.data:
+            data["creation_rule_mode"] = "compact"
+        self._check_episode_export("compact")
+
+    def _check_episode_export(self, mode):
         registry = self.root / "registry.sqlite"
         for path, data in zip(self.paths, self.data):
             data["final"] = data["clip_id"] + "-output.txt"
@@ -299,7 +309,8 @@ class EpisodeTests(unittest.TestCase):
             self.assertEqual(result["state"], expected, result)
             prompt = call.call_args.args[2]
             self.assertIn("先建立或复核文字空间图，再做导演分镜", prompt)
-            self.assertIn("先读整集，再选本镜", prompt)
+            self.assertEqual(result["creation_rules"]["mode"], mode)
+            self.assertEqual("先读整集，再选本镜" in prompt, mode == "auto")
             self.assertIn("不生成参考图，不调用图像生成工具", prompt)
             self.assertIn("九件事", prompt)
             self.assertIn("前段末镜落幅与后段首镜起幅必须换景别", prompt)
@@ -312,6 +323,14 @@ class EpisodeTests(unittest.TestCase):
             self.assertNotIn("Idea bank: 100", prompt)
         with zipfile.ZipFile(result["g7_review_package"]["path"]) as archive:
             self.assertIsNone(archive.testzip())
+            self.assertEqual(result["g7_review_package"]["g7_state"], "G7=NOT_RUN")
+            self.assertFalse(result["production_release"])
+            for rule in runtime.rule_plan({}):
+                self.assertEqual(archive.read(rule["binding_path"]), Path(rule["path"]).read_bytes())
+            for path in self.paths:
+                check = direct.check(path)
+                self.assertEqual(check["errors"], [])
+                self.assertEqual(check["creation_rule_preview"]["mode"], mode)
             for folder in ("场景空间图", "集节拍", "音色档案"):
                 self.assertEqual(len([m for m in archive.namelist() if f"/{folder}/" in m]), 2)
             report = json.loads(archive.read("核验/episode_rhythm.json"))

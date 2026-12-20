@@ -55,8 +55,15 @@ def declares_crosscut_voice_bridge(text, expected, actual, repeated):
         if not repeated or re.search(r"(?<![\w-])" + re.escape(expected["id"]) + r"(?![\w-])", line):
             relevant_lines.append(line)
     bridge_terms = (r"(?:跨切.{0,24}(?:续声|延续|持续|同场|保留)|"
-                    r"(?:原声|同一声源|同一声音).{0,16}跨切)")
-    return any(speaker in line and re.search(bridge_terms, line) for line in relevant_lines)
+                    r"(?:原声|同一声源|同一声音).{0,16}跨切|尾音跨切)")
+    for line in relevant_lines:
+        note = QUOTE.sub("", line)
+        if speaker not in note:
+            continue
+        for match in re.finditer(bridge_terms, note):
+            if not re.search(r"(?:不|无|禁止|避免|取消|没有)[^，,。；;（）()]{0,6}$", note[:match.start()]):
+                return True
+    return False
 
 
 ASSET_TAG = re.compile(r"@(?:[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*|(?:图片?|图像|视频|音频)\d+)|<<<[^<>]+>>>")

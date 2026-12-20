@@ -90,6 +90,23 @@ class PerformanceTests(unittest.TestCase):
         self.assertEqual(performance_diagnostics(text.replace("0–1秒", "0–1.5秒")), [])
         self.assertEqual(len(performance_diagnostics(text.replace("4–6秒 甲站住", "1–2秒 甲站住"))), 1)
 
+    def test_ordinary_actions_use_the_shot_but_not_another_shot_or_audio_lock(self):
+        speech = "1–2秒 许卫东台词（画内，压低声音）：「别动。」"
+        action = "许卫东放下两只编织袋，朝车窗走近两步。等王秀兰说完，他皱眉低声制止。"
+        self.assertFalse(performance_diagnostics(TIMELINE + action + "\n" + speech))
+        other = TIMELINE + speech + "\n镜02，4–6秒\n" + action
+        self.assertEqual([r["code"] for r in performance_diagnostics(other)], [ACTION])
+        off = TIMELINE + action + "\n" + speech.replace("画内", "画外")
+        self.assertEqual([r["code"] for r in performance_diagnostics(off)], [OFFSCREEN])
+        direct.write(self.manifest, self.data)
+        draft = self.prompt.replace("0–4秒 林夏", "林夏").replace("4–6秒 林夏", "林夏")
+        self.final.write_text(draft, encoding="utf-8")
+        checked = direct.check(self.manifest)
+        self.assertFalse(checked["errors"])
+        self.assertNotIn(ACTION, [r["code"] for r in checked["review_required"]])
+        self.final.write_text(draft.replace("2–4秒 周远台词", "3–4秒 周远台词"), encoding="utf-8")
+        self.assertIn("locked_dialogue_endpoints_changed", {r["code"] for r in direct.check(self.manifest)["errors"]})
+
     def test_held_reaction_silent_inner_voice_and_offscreen(self):
         text = TIMELINE + "0–4秒 甲守着门口，等乙先让路。\n"
         self.assertFalse(performance_diagnostics(text + "2–3秒 甲台词（画内，压低嗓音）：「借过。」"))
@@ -243,6 +260,8 @@ class PerformanceTests(unittest.TestCase):
             self.assertEqual(archive.read(plan), (self.root / "acting-plan.md").read_bytes())
             manual = archive.read("g7_input_manual.txt").decode()
             self.assertIn("遮住台词", manual)
+            self.assertIn("不要求逐动作计时", manual)
+            self.assertIn("严格核对已批时窗和指定接戏点", manual)
             for packet in (manual, creation):
                 self.assertIn("画幅边缘", packet)
                 self.assertIn("画外对白", packet)

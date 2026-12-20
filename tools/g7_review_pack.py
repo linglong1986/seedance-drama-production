@@ -30,7 +30,7 @@ MEDIA_EXTENSIONS = {
     "audio": {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".aiff", ".opus"},
     "video": {".mp4", ".mov", ".webm", ".mkv", ".avi", ".mpeg", ".mpg", ".m4v", ".ts", ".flv"},
 }
-SCRIPT_VERSION = "g7-review-pack-export-v1.8"
+SCRIPT_VERSION = "g7-review-pack-export-v1.9"
 SKILL_ROOT = Path(__file__).resolve().parents[1]
 METADATA_NAMES = {
     "00_审查入口.md",

@@ -78,7 +78,7 @@ def performance_diagnostics(text):
     extend across several lines. Off-screen dialogue can play over a listener,
     an object or an empty room. Only a reviewer can assess the intended image.
     """
-    speech_rows, actions = [], []
+    speech_rows, actions, shot_actions = [], [], {}
     for shot, number, line, speech in timeline_rows(text):
         if shot is None:
             continue
@@ -95,6 +95,10 @@ def performance_diagnostics(text):
         body = TIME_WINDOW.sub("", prose)
         if window and window[0] < window[1] and re.search(r"\w", body):
             actions.append((shot, window, body))
+        elif window is None and re.search(r"\w", body):
+            # Ordinary action prose belongs to its shot. It cannot prove an
+            # exact onset, a continuity checkpoint or off-screen sync.
+            shot_actions.setdefault(shot, []).append(body)
 
     findings = []
     for shot, line, speech, window, position in speech_rows:
@@ -110,7 +114,7 @@ def performance_diagnostics(text):
             if window and not concurrent:
                 findings.append(dict(code="offscreen_dialogue_visual_context_requires_review", **location))
             continue
-        if window and not any(speech["speaker"] in body for body in concurrent):
+        if window and not any(speech["speaker"] in body for body in concurrent + shot_actions.get(shot, [])):
             findings.append(dict(code="speaker_action_window_requires_review", **location))
     return findings
 
@@ -122,8 +126,8 @@ def trigger_review(data, text, *, compact=False):
         return []
     if not isinstance(triggers, list):
         return ["invalid_performance_triggers"]
-    # The execution track uses explicit action times. Compact text can express
-    # the same relation with row order and a cue such as “听完”.
+    # Both versions may express the relation with row order and a cue
+    # such as “听完”. A stated action time must still respect the speech end.
     body = text if compact else dict(sections_of(text)).get("动作与对白时间轴", "")
     visuals, speech_lines = {}, []
     current = None

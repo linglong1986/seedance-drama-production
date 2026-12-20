@@ -66,6 +66,7 @@ class GroupBatch(unittest.TestCase):
             hook(clip)
             return self.responses[clip], dict(context_id=directory.name), directory / "mock"
 
+        kwargs.setdefault("scene_size", 1)  # This fixture simulates one isolated CLI reply per clip.
         with patch.object(runtime, "launch", side_effect=offline):
             return run_batch(self.db, self.paths[::-1], **kwargs)
 

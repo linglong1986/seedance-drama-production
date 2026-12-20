@@ -1,4 +1,4 @@
-# Seedance 短剧制作 · DIRECT 视觉资产版 1.1
+# Seedance 短剧制作 · DIRECT 连载版
 
 [安装和使用](references/asset-guide.md) · [人物四宫格](seedance-asset-designer/references/character-four-grid.md) · [两段完整示例](examples/asset-flow/README.md) · [附件取舍](references/asset-migration.md) · [测试与开销](references/asset-report.md)
 
@@ -10,6 +10,24 @@
 
 如从 1.0 升级，保留原冻结任务及对应安装，参考[迁移和绑定](references/asset-guide.md)为新任务复核模板版本、当前母图和上传职责。回片验收和完整测试需执行 `python -m pip install -r requirements-media.txt`，并确保 PATH 中有 FFmpeg 和 ffprobe。仅使用基础工具可安装 `requirements.txt`。
 
+## 项目默认省 Token
+
+直接交代集数和交付范围即可。例如「继续第 8 到 12 集，沿用已批资产和音色，只交送模稿、异常和各集外审包」。只要分镜时一次写完镜头、表演及逐句原话，不启动正式编译。续集只读上集末态、本集材料与变动项。不重复写导演说明、微表情表、九问或逐段自审报告。
+
+新项目默认 `series`，批量默认 `--scene-size 2`。正常使用不需要手动切换。对已有完整方案的普通戏，模型只写一份十五栏和必要备注，程序生成送模稿并逐段校验。G7 仍由独立上下文每集审一次。复跑同版冻结任务不重新写稿。视频仍按实片依赖依次生成。
+
+已准备好正式清单和 Codex CLI 时，在项目副本内运行。以下以仓库提供的 [E06 预排](examples/serial-flow/README.md)为例，第二条命令会调用写稿模型。
+
+```sh
+python tools/scene_plan.py work/E06/scene.json work/E06/E06-01.json work/E06/E06-02.json --write
+python tools/direct_batch.py work/project.sqlite work/E06/E06-01.planned.json work/E06/E06-02.planned.json --report work/E06-run1.json
+```
+
+- `--report` 指向新文件，完整结果留存本地，只在终端输出用量、进度、待补和异常。重跑用同一登记库和新的报告名。待验草稿会产生非零退出码，查 `canvas_pending` 和 `canvas_gate`，不要据此重写整集。
+- 新的 `v9.9-DIRECT` 清单缺省使用 `series`。在登记前明确写入 `creation_rule_mode` 可覆盖默认值。已有显式选择和已冻结版本保留。复杂调度、关键情绪、武打等由 Skill 判断并选 `auto`。程序依据资料结构回退，不负责鉴定剧情复杂度或批准状态。
+- 批量只合并同一场内连续待写、来源和上传映射一致、规则相同且各自预检通过的 `series` 段。每次最多 2 段，可用 `--scene-size 1` 恢复逐段隔离，或显式选 3、4。独立场次、跨集、旧冻结稿和未就绪段不混写。合写共用真实会话，不能声称逐段独立上下文。上一段校验失败时不交付依赖段。
+- 仅用网页版且无法启动 Codex CLI 时，按相同原则在当前会话一次完成同场文字草稿，勿模拟回执或声称已正式冻结。能运行本地工具时复用同版检查和已有稿件，无须把日志全文贴进会话。
+
 ## 编译前先核全局，缺图返回设计与生成
 
 即使只委托一段，也先复用或补做[第一阶段全局规划](references/series-planning.md)。Skill 把本段适用的结论和应备图片写入 `series_plan`。只有明确无需参考图时才走纯文字。缺图先查库，必要时回到[参考图设计与生成](seedance-asset-designer/STAGE.md)，按授权制图。核图、批准和绑定后恢复原段。实片接镜帧仍由上段验收原片提取。
@@ -18,7 +36,7 @@
 
 ## 逐集写提示词，视频多组并行、组内串行
 
-**提示词**按指定集序逐集推进，集内按已核实的播序一次写一段。如果第 3 集开场 A1 需要第 2 集末段，A2 又承接 A1，交接未完成时就把 A1、A2 记入 `deferred`，先写独立的 B1、B2，再继续后续集。同批上游完成后回头补写。若上游尚未就绪，保留排队记录，下次运行复用已经冻结的稿件。
+**提示词**按指定集序逐集推进，集内按已核实的播序推进，常规戏同场合写。如果第 3 集开场 A1 需要第 2 集末段，A2 又承接 A1，交接未完成时就把 A1、A2 记入 `deferred`，先写独立的 B1、B2，再继续后续集。同批上游完成后回头补写。若上游尚未就绪，保留排队记录，下次运行复用已经冻结的稿件。
 
 **视频**按接戏依赖分组，独立组有空位就能开工。若 A1 还在等回片，B1 已验收并完成接镜绑定，B 组可以直接推进 B2。某一组出现字幕、错版或接戏问题，只暂停受影响的任务。交付、剪辑和字幕始终按原播序排列。**生成的视频保留原文件，逐段提供原片链接，分段和整章 SRT 单独交付。** G7 文字外审仍按集导出 ZIP。
 
@@ -73,6 +91,18 @@ python tools/scene_plan.py examples/E03/scene.json examples/E03/E03-01.json exam
 
 [《试工最后一天》节拍表](examples/E03/beats.json)演示可选的 `last_size` 与 `first_size`。新同场批量流程由 Skill 在编译前填齐每个直拼切点的两侧景别。相同或缺失会在创作前报错。执行稿和画布提示词都须保留切点景别，偏离计划或无法定位时不交付该段送模稿。旧清单中两端明写相同景别也会在生成前报错。整集检查另从两份执行稿提取景别作对照。缺播序或有重剪时按实际剪辑表逐对核实。见[检查说明](seedance-g7-reviewer/references/review-pack-export.md)。
 
+## 新分镜按整秒估算，切点看表演
+
+所有模式默认按 1 秒估算。时长未定时，提案可只写镜头顺序。把动作落点、台词或情绪变化作为切镜信号，给表演留出自然浮动。用「短暂停顿」「尾音跨切」交代先后，避免给眼神、脚步和尾音逐项分配小数秒。动作预演只核空间、遮挡、动作可行性和接戏。
+
+镜 33 的动作可以这样写。
+
+> 许卫东放下两只编织袋，朝车窗走近两步。等王秀兰说完，他皱眉低声制止。
+
+正式 DIRECT 仍登记获批的镜头和发声时窗。普通动作沿用镜头时段，锁稿原话另行写全。画外同期、跨句动作与登记接戏点只标覆盖它们的必要时段。已批起止、切点和素材源时码含小数也照录，禁止取整。固定音色、DIRECT 和独立 G7 的检查照常执行。书面时窗表达设计意图，精确切帧、声画同步与字幕以实际回片和剪辑为准。
+
+参考[火山引擎教程](https://docs.volcengine.com/docs/ark/seedance-2-5-and-2-6?lang=zh)、[提示词指南](https://console.volcengine.com/ark/region%3Acn-beijing/docs/seedance-2-5-prompt-guide)与[仓库核读记录](seedance-prompt-compiler/references/official-guide-audit.md)。
+
 ## 微表情和当句语气怎样写
 
 先找人物正努力维持的样子，再找让它改变的那句话或动作。近景选一个观众看得见的细节，交代从什么时候开始、保持到哪里。听见动静可以立即看过去，听懂暗示后的决定可能迟一拍。脸上还维持着笑，说话已经变短，也可能正好相反。见[九种情境和同一句话的五种试法](seedance-acting/references/reaction-beats.md)。
@@ -103,7 +133,7 @@ python tools/scene_plan.py examples/E03/scene.json examples/E03/E03-01.json exam
 
 按[表演与模板对照](seedance-prompt-compiler/references/template-v1.2-en-notes.md)复核，再做[送模前整理](seedance-prompt-compiler/references/model-prompt.md)。只复制送模正文，画幅、总时长等在生成入口设置。火山方舟[接口说明](https://docs.volcengine.com/docs/zh/ark/create-video-generation-task-api.md)建议中文不超过 500 字、英文不超过 1000 词。超出时提示复查，保留完整原话与必要动作。
 
-同场拆段只可批量预排。原片有画内字幕或内嵌字幕轨即判不合格，转人工审核。疑似或未验也禁止抽接镜帧、沿用旧帧和启动后段。要同时生成送模稿，在登记前给相应 Clip 的 manifest 增加 `"delivery": "model_prompt"`。同一次创作给出两份稿，十五栏仍是冻结候选。运行目录保留依据和对照报告。外审 ZIP 仅将场景状态为 `FIRST` 或 `FRAME_BOUND` 且通过对照的稿件放入 `送模/集号-段号/版本/`，场景未核实、实片待验或外部门禁已失败的稿件归入 `预排/`。对照失败时标记 `BLOCKED`，不导出可复制的送模稿。通过后另存 `model_prompt.txt`，仍需人工对照表演、构图、动作和末态。G7 回执继续绑定十五栏。送模稿还核对常见中英文引语、动作时码和字幕冲突。自然语言有歧义，仍应逐句核对画内文字、发声和剪辑时窗。
+同场拆段只可批量预排。原片有画内字幕或内嵌字幕轨即判不合格，转人工审核。疑似或未验也禁止抽接镜帧、沿用旧帧和启动后段。要同时生成送模稿，在登记前给相应 Clip 的 manifest 增加 `"delivery": "model_prompt"`。默认从十五栏在本地整理送模稿。其他模式同次写两份稿，十五栏仍是冻结候选。运行目录保留依据和对照报告。外审 ZIP 仅将场景状态为 `FIRST` 或 `FRAME_BOUND` 且通过对照的稿件放入 `送模/集号-段号/版本/`，场景未核实、实片待验或外部门禁已失败的稿件归入 `预排/`。对照失败时标记 `BLOCKED`，不导出可复制的送模稿。通过后另存 `model_prompt.txt`，仍需人工对照表演、构图、动作和末态。G7 回执继续绑定十五栏。送模稿还核对常见中英文引语、动作时码和字幕冲突。自然语言有歧义，仍应逐句核对画内文字、发声和剪辑时窗。
 
 已有两份文本时，可单独运行以下检查。它核对本项目的标准镜号、发声行、音色和素材映射，粗估汉字与英文单词数量，不改写文件或调用模型。
 
@@ -135,7 +165,7 @@ python tools/model_prompt.py examples/E04-01/manifest.json examples/E04-01/model
 }
 ```
 
-`source_cue` 在十五栏时间轴查找，省略时沿用送模稿的 `cue`。十五栏按动作起点与实际收声时间核对。精简稿对照发声行顺序及“听完”等线索。动作提前、提示不清或无法唯一定位时交导演复核。仅给确定要等到一句话结束的动作登记，别把抢话、边听边走或半句中的停顿也套进去。
+`source_cue` 在十五栏时间轴查找，省略时沿用送模稿的 `cue`。两稿均可把动作行放在对应台词之后，用「等对方说完」表明触发。已写动作窗时仍核对起点与书面收声时间。动作提前、提示不清或无法唯一定位时交导演复核。仅给确定要等到一句话结束的动作登记，别把抢话、边听边走或半句中的停顿也套进去。
 
 - 给 `dialogue[]` 登记 `kind`（台词、旁白或心声），与 `screen_position` 分开。旧清单省略时，遇到心声或旁白会提醒。角色能否听到仍须对照锁稿。
 - 多镜 DIRECT 送模稿保留“镜号，起止秒，画面”。单镜连续拍摄可省略镜头总时段。用 `text_locks` 保护须逐字保留的约束，例如“无快门声”。
@@ -165,24 +195,37 @@ python tools/model_prompt.py examples/E04-01/manifest.json examples/E04-01/model
 
 [五秒书店戏](seedance-prompt-compiler/references/template-v9.6.txt)保留作克制表演和小数时窗的对照。林夏在第 2 秒停手，陈雨到第 2.3 秒才收声，信封始终留在林夏手里。根据剧情决定人物是走动、坐着做事还是静候回应。
 
+## 少写重复材料
+
+同版全剧规划复用，逐集深核当集和直接接缝，返修只复查受影响范围。同场共用一份空间图和状态表，镜头、动作、听者反应、微表情和逐句演法可按镜号合写在同一份导演设计里，见 [E03](examples/E03/plan.md)。已有独立文件继续沿用。只要执行稿时省去送模稿，只要重导同版冻结包时直接用 `export-episode`。仅查看现成稿件或核对时窗时可本地运行 `check` 和 `episode_rhythm.py`。
+
+如需由模型另写一份送模稿，同时减少教程输入，可在**登记前**给新清单顶层设置 `"creation_rule_mode": "compact"`。它只从当段创作请求中再删去部分选机位、排演、建档与旧稿整理说明。项目原文、十五栏、需要时的送模指南、程序检查和外审规则均沿用原版。需要推敲表演、复杂调度、武打或舞蹈时用 `auto`。已登记的清单保持原样，改版用新 revision 和输出路径。
+
+- 适用 v9.9-DIRECT。须整份绑定 `locked_script`、`episode_beats`、`location_map`、`director_design`。由创作者确认表演和分镜已批准，程序只能检查绑定结构。
+- `series` 和 `compact` 缺上述整份依据、任一来源按行截取、旧版清单、声明上集交接、参考视频、混合音色或换声例外时退回 `auto`。另有独立送模稿表演措辞、两稿触发短语不同等情况时，`series` 也回到 `auto`。原有完整规则回退与哈希检查优先。缺图、缺实片、待批或冲突仍按原流程处理。
+- 查看下方 `creation_rule_preview` 或 `creation_selection` 的 `mode` 和回退时的 `reason`。保留 `creation_receipt.json` 中的实际用量供对比。先用同一场试写，核实原话、音色、听者反应、持物和接缝再扩展范围。
+
 ## 每个 Clip 会读哪些规则
 
-DIRECT 先校验[六份规则](references/G7_RULE_BINDINGS.json)的版本和 SHA256。默认 `auto` 只向创作模型发送本段适用的原文段落。锁稿、表演方案、音色档案和其他项目依据仍按绑定范围完整传入。G7 全审包保留六份完整规则。
+DIRECT 先校验[六份规则](references/G7_RULE_BINDINGS.json)的版本和 SHA256。默认 `series` 只保留核心执行约束，`auto` 沿用标准节选，`full` 读取全部绑定范围。锁稿、表演方案、音色档案和其他项目依据仍按绑定范围完整传入。G7 全审包保留六份完整规则。
 
 | 本段条件 | 创作模型读取的内容 |
 | --- | --- |
-| 常规编译 | 保留镜头选择、构图、动作因果、微表情、时间窗和跨段接镜。省去建档、归档、返修、空场制图等步骤及重复示例。 |
+| `series` | 按已批方案直接写，保留原话与音色、动作因果、可见面、切点、景别及接戏，省去教程和独立送模写作请求。 |
+| `auto` | 保留镜头选择、构图、动作因果、微表情、时间窗和跨段接镜。省去建档、归档、返修、空场制图等步骤及重复示例。 |
 | 绑定完整 `director_design` 或 `location_map` | 分别省去整集结构示例或空间图建图步骤。仍核对播序、通路、遮挡与可见面。只绑定行段时保留相应步骤。绑定文件本身不表示所有提案已获批。 |
 | 有发声事件 | 保留当句演法、固定音色原文、发声人及声源，覆盖画外、电话、心声和旁白。音色档案校验仍在创作前执行。 |
 | `dialogue` 为 `[]` | 保留无词表演、环境声、动作声与字幕限制，省去逐句试声和音色行写法。清单与锁稿冲突时先核实。 |
 | `assets` 为 `[]`，无素材索引和参考视频，来源均为已知文字资料 | 省去上传、映射与配音示例。仍禁止添加未绑定素材。其他情况保留素材规则，包括无对白的参考视频。 |
-| 另交 `model_prompt` | [送模指南](seedance-prompt-compiler/references/model-prompt.md)只取整理、切点与对照交付部分，另附四份来源的方法摘录。保留原句、语气、音色和触发动作。 |
+| `auto` 或 `compact` 另交 `model_prompt` | [送模指南](seedance-prompt-compiler/references/model-prompt.md)只取整理、切点与对照交付部分，另附四份来源的方法摘录。保留原句、语气、音色和触发动作。 |
 
 要读取完整规则与送模指南，在登记前设置 `"creation_rule_mode": "full"`。显式指定 `rule_refs`、规则版本尚未复核或无词段仍有发声触发项时，程序退回原绑定范围。文件哈希不符会报错。旧冻结包不变。
 
-**核对实际输入**　`check` 的 `creation_rule_preview` 和运行目录 `loaded_bindings.json` 的 `creation_selection` 都列出规则原文与选取后的字符数 `source_chars`、`sent_chars`。自动选择时，`handoffs` 列出用于省略上游步骤的整份依据类型。实际记录另含各文件省略的行号、所发摘要和完整请求字符数 `input_chars`。可与 `creation_input.txt` 对照。
+**核对实际输入**　`check` 的 `creation_rule_preview` 和运行目录 `loaded_bindings.json` 的 `creation_selection` 都列出规则原文与选取后的字符数 `source_chars`、`sent_chars`。自动选择时，`handoffs` 列出用于省略上游步骤的整份依据类型。实际记录另含各文件省略的行号、所发摘要和单段请求字符数 `input_chars`。合写时实际请求长度看 `scene_request.input_chars`，原始请求、回复和回执存于组内首段，后段按 `scene_request.receipt` 和哈希引用。
 
-例如[《合影》](examples/E04-01/manifest.json)默认选取 15,653 个规则字符，完整规则为 28,851 个字符。项目文件和送模指南另计。字符数不能直接换算成费用或生成速度。
+`writer_usage` 按集统计本轮返回的写稿回执，`receipts` 按真实请求计，缓存命中是输入的子集，不能重复相加。缺用量报 `OPEN`，没有本轮回执时为 `{}`。该表不含失败前未返回的调用、规划、外审或视频用量。
+
+例如[《合影》](examples/E04-01/manifest.json)默认选取 15,644 个规则字符，完整规则为 28,991 个字符。项目文件和送模指南另计。字符数不能直接换算成费用或生成速度。
 
 ## 外审包和修订兼容性
 
@@ -217,7 +260,7 @@ python -m unittest discover -s tests -v
 
 `offscreen_dialogue_visual_context_requires_review` 提醒复看带时码的画外台词。程序在起声镜中没找到与它同时的独立标时正文。这里可以写听者、物件或有意保持的空景。程序不能判断该行是否有效，镜头说明也可能被算入。跨切续声另由人工逐镜核对。旁白与心声不触发此项。
 
-`review_required` 会为标准时间轴中的画内、画外台词提供定位。`delivery_only_position_requires_review` 表示括号里只有声源位置。`delivery_only_emotion_requires_review` 提醒复看只标“焦急地”等常见情绪的句子。`delivery_cue_missing`、`delivery_cue_negation` 和 `read_aloud_exceeds_window` 分别提示当句缺少约定读法、该读法可能被否定、实测用时超出书面时窗。`speaker_action_window_requires_review` 表示本镜中没有找到与该句发声重叠、且写到说话人姓名的独立标时行。连续静止、跨句行动、只用身份称呼或旧格式都可能需要人工确认。出现姓名也无法证明人物真的在行动。参照[审查方法](G7审查writing-block.md)看整场。
+`review_required` 会为标准时间轴中的画内、画外台词提供定位。`delivery_only_position_requires_review` 表示括号里只有声源位置。`delivery_only_emotion_requires_review` 提醒复看只标“焦急地”等常见情绪的句子。`delivery_cue_missing`、`delivery_cue_negation` 和 `read_aloud_exceeds_window` 分别提示当句缺少约定读法、该读法可能被否定、实测用时超出书面时窗。`speaker_action_window_requires_review` 表示在本镜普通动作行及与该句发声重叠的标时动作行里均未找到说话人姓名。普通动作按镜头归属查找，不能证明精确同步。连续静止、跨句行动、只用身份称呼或旧格式都可能需要人工确认。出现姓名也无法证明人物真的在行动。参照[审查方法](G7审查writing-block.md)看整场。
 
 若已有同场的新旧回片，先核对实际提交稿与素材版本，再按相同时段对照。静音看谁在推进事情、对手何时改变做法。只听声音，辨认谁在问、谁在回避、哪里从急切变成试探。最后带声核对停步、说话、口型和轮声是否接得上。保留实际时码。缺视频时只能判断文字中的设计。
 

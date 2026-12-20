@@ -50,6 +50,48 @@ NO_MEDIA = {
     "location-designer-core": [(67, 82)],
 }
 
+# Opt in only after the director and performance choices have been approved.
+# These extra omissions use the same pinned lines as CLIP_OMISSIONS. Keep the
+# execution rules for framing, cuts, physical action, listening and speech.
+COMPACT_OMISSIONS = {
+    # Alternative staging, coverage examples, choreography and lens selection.
+    "director-core": [(7, 17), (19, 34), (67, 73), (88, 97), (99, 103)],
+    # Rehearsal exercises, voice setup, examples and troubleshooting.
+    "acting-core": [(9, 12), (25, 26), (37, 46), (65, 66), (73, 86)],
+    # Registration, legacy transcription and map setup.
+    "seedance-unified": [(79, 80)],
+    "project-contract-core": [(7, 12)],
+    "location-designer-core": [(25, 30)],
+}
+COMPACT_SOURCES = {"locked_script", "episode_beats", "location_map", "director_design"}
+
+# Ordinary, already designed scenes. The runtime supplies the actual locked
+# facts and the output format. Keep primary constraints, not teaching examples.
+# As for auto, these numbers apply ONLY to REVIEWED_RULESET.
+SERIES_LINES = {
+    "director-core": {37, 76},
+    "acting-core": {49, 67},
+    "seedance-unified": {9, 19, 41, 49, 59},
+    "natural-language-core": {3, 7},
+    "project-contract-core": {3, 17},
+    "location-designer-core": {53, 55},
+}
+
+
+def compact_fallback(data, whole):
+    """Check structural prerequisites only. A file binding cannot prove artistic approval."""
+    if data.get("version") != "v9.9-DIRECT":
+        return "legacy_manifest"
+    if not COMPACT_SOURCES <= whole or any("line_range" in s for s in data["source_files"]):
+        return "incomplete_handoff"
+    if data.get("voice_exceptions") or data.get("reference_videos") or any(
+            a.get("kind") == "video" or a.get("asset_type") in ("video", "mixed_audio")
+            or "voice_bindings" in a for a in data["assets"]):
+        return "special_media_or_voice"
+    if data.get("continuity", {}).get("previous_episode"):
+        return "episode_handoff"
+    return None
+
 
 def omitted_ranges(key, filters):
     """Merge overlaps before recording line numbers so replay never deletes a line twice."""
@@ -63,8 +105,9 @@ def omitted_ranges(key, filters):
 
 
 def rule_mode(data):
-    mode = data.get("creation_rule_mode", "auto")
-    if mode not in ("auto", "full"):
+    default = "series" if data.get("version") == "v9.9-DIRECT" else "auto"
+    mode = data.get("creation_rule_mode", default)
+    if mode not in ("auto", "full", "compact", "series"):
         raise ValueError("invalid_creation_rule_mode")
     return mode
 
@@ -73,7 +116,8 @@ def select_rules(data, rules, ruleset_sha256):
     """Return an independent model view and an audit record for loaded_bindings.json."""
     total = sum(len(row["content"]) for row in rules)
     reason = None
-    if rule_mode(data) == "full":
+    requested = rule_mode(data)
+    if requested == "full":
         reason = "requested"
     elif data.get("rule_refs") or any(row.get("line_range") for row in rules):
         reason = "explicit_rule_refs"
@@ -97,6 +141,26 @@ def select_rules(data, rules, ruleset_sha256):
 
     whole = {s.get("kind") for s in data.get("source_files", []) if s.get("line_range") is None}
     handoffs = [kind for kind in HANDOFFS if kind in whole]
+    mode = "auto"
+    if requested in ("compact", "series"):
+        reason = compact_fallback(data, whole)
+        triggers = data.get("performance_triggers", [])
+        if requested == "series" and not reason and (
+                data.get("performance_cues") or not isinstance(triggers, list) or any(
+                    not isinstance(t, dict) or t.get("source_cue", t.get("cue")) != t.get("cue")
+                    for t in triggers)):
+            # The user supplied wording specific to the independently authored second text.
+            reason = "separate_performance_wording"
+        if not reason:
+            mode = requested
+            if mode == "compact":
+                groups["approved_design_examples"] = COMPACT_OMISSIONS
+            else:
+                groups["series"] = {
+                    r["id"]: [(i, i) for i, _ in enumerate(r["content"].splitlines(), 1)
+                              if i not in SERIES_LINES[r["id"]]]
+                    for r in rules
+                }
     filters = [CLIP_OMISSIONS, *groups.values()]
     filters.extend(HANDOFFS[kind] for kind in handoffs)
     if "media" in groups:
@@ -114,5 +178,8 @@ def select_rules(data, rules, ruleset_sha256):
         # Do not put a full-file checksum or local filesystem path on an excerpt.
         selected.append(dict(id=key, content=body))
         excerpts[key] = dict(omitted_lines=ranges, sent_sha256=sha256(body.encode()).hexdigest())
-    return selected, dict(mode="auto", handoffs=handoffs, omitted_groups=list(groups), source_chars=total,
-                          sent_chars=sum(len(row["content"]) for row in selected), excerpts=excerpts)
+    audit = dict(mode=mode, handoffs=handoffs, omitted_groups=list(groups), source_chars=total,
+                 sent_chars=sum(len(row["content"]) for row in selected), excerpts=excerpts)
+    if reason:
+        audit["reason"] = reason
+    return selected, audit
