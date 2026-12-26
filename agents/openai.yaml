@@ -1,4 +1,4 @@
 interface:
-  display_name: "Seedance 短剧编剧与导演"
-  short_description: "从短剧情绪节拍到导演分镜、人物表演和 Seedance 视频提示词"
-  default_prompt: "使用 $seedance-drama-production。保留锁稿、已批调度和音色。按观众获知信息的先后设计镜头，把说话人与听者反应写在同一份分镜里。只交本次指定的成果。"
+  display_name: "ksr导演分镜"
+  short_description: "把剧本或动作片段拆成导演分镜，检查镜头衔接并按镜号局部修订"
+  default_prompt: "请用 $ksr-director-storyboard 把这段剧本拆成导演分镜表，保留原台词并检查镜头衔接。"

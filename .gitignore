@@ -1,9 +1,0 @@
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.venv/
-runs/
-work/
-*.sqlite
-*.sqlite-*
-.g7-export.lock
