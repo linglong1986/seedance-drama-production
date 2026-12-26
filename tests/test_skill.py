@@ -60,6 +60,15 @@ class SkillTests(unittest.TestCase):
         for number, sentence in shots:
             self.assertRegex(sentence, r"^.+，相机.+(近景|中景|全景|特写)$", number)
 
+    def test_production_defaults(self):
+        defaults = MAIN.split("### 默认模式、画幅与视觉风格", 1)[1].split("### 先核素材", 1)[0]
+        self.assertIn("导演模式默认红果商业短剧模式", defaults)
+        self.assertIn("成片画幅默认 9:16 竖屏", defaults)
+        self.assertIn("视觉风格默认「都市高颜值精品短剧，偶像剧质感」", defaults)
+        self.assertIn("只改一项不重置其余两项", defaults)
+        self.assertIn("无原模式时沿用红果商业短剧模式", defaults)
+        self.assertNotIn("DNA 原生模式 | 未另指定时默认", MAIN)
+
     def test_modes_and_handoffs(self):
         for key in ("DNA 原生模式", "红果商业短剧模式", "项目自定义模式",
                     "默认 9:16", "16:9 单幅全景", "估时", "待图段不排镜"):
