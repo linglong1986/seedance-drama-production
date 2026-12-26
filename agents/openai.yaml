@@ -1,0 +1,4 @@
+interface:
+  display_name: "ksr导演分镜"
+  short_description: "把剧本或动作片段拆成导演分镜，检查镜头衔接并按镜号局部修订"
+  default_prompt: "请用 $ksr-director-storyboard 把这段剧本拆成导演分镜表，保留原台词并检查镜头衔接。"
