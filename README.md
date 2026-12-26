@@ -1,17 +1,13 @@
 # Seedance 短剧导演分镜 Lite · Gemini 网页版
 
-[下载 storyboard-seedance-lite.zip](https://github.com/linglong1986/seedance-drama-production/raw/refs/heads/gemini-lite/storyboard-seedance-lite.zip)
-
-这个包用于把剧本拆成分镜、检查接戏或局部改镜。包内有根目录的 `SKILL.md` 和 5 份参考文件，与本分支展开的同名文件一致。短剧节拍、开场人声和跨集承接规则见 [short_drama.md](references/short_drama.md)。
+这项技能用于把剧本拆成分镜、检查接戏或局部改镜。短剧节拍、开场人声和跨集承接规则见 [short_drama.md](references/short_drama.md)。
 
 ## 导入或更新
 
-在 [Gemini 网页版](https://gemini.google.com/) 的侧栏打开「自定义 → Skill」。
+将本分支的 [SKILL.md](SKILL.md) 和整个 [references](references) 目录放在同一个文件夹内，保留目录结构。打开 [Gemini 网页版](https://gemini.google.com/)，从侧栏进入「自定义 → Skill」。
 
-- **首次安装**　选择「创建 → 上传」，选中上面的 ZIP，检查名称为 `storyboard-seedance-lite`，再点「创建」。
-- **已有旧版**　打开同名技能，选择「更多 → 替换 skill」，上传完整 ZIP 并保存。只粘贴指令不会更新随附文件。
-
-只上传分镜包。GitHub 的「Code → Download ZIP」会把整个分支连同两个压缩包一起打包，Gemini 不接受嵌套的 ZIP。[ksrsdv7-seedance-2-6.zip](ksrsdv7-seedance-2-6.zip) 是另一项独立技能。
+- **首次安装**　选择「创建 → 上传」，上传该文件夹，检查名称为 `storyboard-seedance-lite`，再点「创建」。
+- **已有旧版**　打开同名技能，选择「更多 → 替换 skill」，上传该文件夹并保存。只粘贴指令不会更新随附文件。
 
 ## 核对附件
 
@@ -19,7 +15,7 @@
 
 > 只核对技能附件。请逐份打开随附的 5 个 Markdown 文件，按文件名列出一级标题，并列出 short_drama.md 的全部二级标题。读不到的文件单列，不要猜测。
 
-核对结果应覆盖下表。若只读到技能主体，请检查是否上传了完整分镜包。
+核对结果应覆盖下表。若只读到技能主体，请检查是否一并上传了 `references` 目录中的 5 份文件。
 
 | 随附文件 | 一级标题 |
 | --- | --- |
